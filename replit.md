@@ -14,8 +14,7 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 
 ### Screens
 - `app/login.tsx` - Login screen with username/password
-- `app/(app)/index.tsx` - Dashboard with counters & quick actions
-- `app/(app)/orders/index.tsx` - Orders list with filters
+- `app/(app)/index.tsx` - Home screen = Orders list with hero stats, search, filter chips (NO separate dashboard)
 - `app/(app)/orders/create.tsx` - Create new order with party & product picker
 - `app/(app)/orders/[id].tsx` - Order detail view
 - `app/(app)/parties/index.tsx` - Parties list
@@ -40,11 +39,17 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 - OTP: `1234`
 
 ## Navigation
-- Stack navigation (no tabs) with custom drawer menu
-- Drawer opens via menu icon in header
-- Navigation structure:
-  - Login → Dashboard (with drawer)
-  - Drawer contains: Dashboard, Orders, Parties, Payments, Ledger, Attendance
+- Stack navigation (no tabs) with custom slide-in drawer menu
+- Drawer opens via hamburger menu icon in header
+- No dashboard screen - home IS the orders list
+- Drawer items:
+  - My Orders → `/(app)/` (home)
+  - Parties → `/(app)/parties/index`
+  - Payments & Accounts → `/(app)/payments/index`
+  - Ledger → `/(app)/ledger/index`
+  - Remote Attendance → `/(app)/attendance`
+  - Update Database (sync)
+  - Logout
 
 ## Colors (constants/colors.ts)
 - Primary: `#0A1628` (dark navy)

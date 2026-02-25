@@ -6,7 +6,6 @@ import {
   ScrollView,
   Pressable,
   Alert,
-  Platform,
   ActivityIndicator,
   FlatList,
 } from "react-native";
@@ -83,10 +82,8 @@ export default function AttendanceScreen() {
     }
   };
 
-  const bottomInset = Platform.OS === "web" ? 34 : insets.bottom;
-
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={{ paddingBottom: bottomInset + 20 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.scroll} contentContainerStyle={{ paddingBottom: insets.bottom + 20 }} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
         <View style={styles.headerIcon}>
           <Feather name="map-pin" size={28} color={Colors.white} />

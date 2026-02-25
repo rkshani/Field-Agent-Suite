@@ -6,7 +6,6 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  Platform,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,7 +33,6 @@ export default function VisitsScreen() {
     setRefreshing(false);
   };
 
-  const bottomInset = Platform.OS === "web" ? 34 : insets.bottom;
   const totalBalance = parties.reduce((s, p) => s + p.balance, 0);
 
   return (
@@ -50,7 +48,7 @@ export default function VisitsScreen() {
       <FlatList
         data={parties}
         keyExtractor={(p) => p.id}
-        contentContainerStyle={{ padding: 16, paddingBottom: bottomInset + 20, gap: 10 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 20, gap: 10 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
         scrollEnabled={!!parties.length}
         ListEmptyComponent={

@@ -6,7 +6,6 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  Platform,
   Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -42,8 +41,6 @@ export default function LedgerScreen() {
   const handleGeneratePDF = () => {
     Alert.alert("Generate PDF", "PDF generation will be available with real API integration. The ledger data will be formatted and sent via WhatsApp/Email.", [{ text: "OK" }]);
   };
-
-  const bottomInset = Platform.OS === "web" ? 34 : insets.bottom;
 
   return (
     <View style={{ flex: 1, backgroundColor: Colors.gray50 }}>
@@ -85,7 +82,7 @@ export default function LedgerScreen() {
       <FlatList
         data={entries}
         keyExtractor={(e) => e.id}
-        contentContainerStyle={{ padding: 16, paddingBottom: bottomInset + 20, gap: 10 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 20, gap: 10 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}
         scrollEnabled={!!entries.length}
         ListEmptyComponent={

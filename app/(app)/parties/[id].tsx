@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  Platform,
   Pressable,
 } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
@@ -25,15 +24,13 @@ export default function PartyDetailScreen() {
     if (id) MockAPI.parties.getById(id).then(setParty).finally(() => setLoading(false));
   }, [id]);
 
-  const bottomInset = Platform.OS === "web" ? 34 : insets.bottom;
-
   if (loading) return <View style={styles.center}><ActivityIndicator color={Colors.accent} size="large" /></View>;
   if (!party) return <View style={styles.center}><Text style={styles.errorText}>Party not found</Text></View>;
 
   const balanceColor = party.balance < 0 ? Colors.danger : party.balance === 0 ? Colors.gray400 : Colors.accent;
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={{ padding: 16, paddingBottom: bottomInset + 20, gap: 14 }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.scroll} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 14 }} showsVerticalScrollIndicator={false}>
       <Card>
         <View style={styles.partyHeader}>
           <View style={styles.avatar}>

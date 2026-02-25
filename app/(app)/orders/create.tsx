@@ -129,11 +129,9 @@ export default function CreateOrderScreen() {
     }
   };
 
-  const bottomInset = Platform.OS === "web" ? 34 : insets.bottom;
-
   return (
     <>
-      <ScrollView style={styles.scroll} contentContainerStyle={{ padding: 16, paddingBottom: bottomInset + 20, gap: 14 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 14 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <Card>
           <Text style={styles.cardTitle}>Select Party</Text>
           <Pressable
