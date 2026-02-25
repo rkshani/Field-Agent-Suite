@@ -63,6 +63,7 @@ export default function HomeScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
+    MockAPI.orders.invalidateCache();
     await fetchData();
     setRefreshing(false);
   };
@@ -186,10 +187,12 @@ export default function HomeScreen() {
               </View>
 
               <View style={styles.orderBottom}>
-                <View style={styles.orderMeta}>
-                  <Feather name="package" size={12} color={Colors.gray400} />
-                  <Text style={styles.orderMetaText}>{order.items.length} items</Text>
-                </View>
+                {order.items.length > 0 && (
+                  <View style={styles.orderMeta}>
+                    <Feather name="package" size={12} color={Colors.gray400} />
+                    <Text style={styles.orderMetaText}>{order.items.length} items</Text>
+                  </View>
+                )}
                 <View style={styles.orderMeta}>
                   <Feather name="calendar" size={12} color={Colors.gray400} />
                   <Text style={styles.orderMetaText}>{formatDate(order.createdAt)}</Text>

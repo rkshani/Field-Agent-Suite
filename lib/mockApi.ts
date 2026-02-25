@@ -1,6 +1,84 @@
 import { Crypto } from "expo-crypto";
+import { Platform } from "react-native";
+import { getApiUrl } from "./query-client";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+interface RawOrder {
+  id: string;
+  orderby: string;
+  invdate: string;
+  partyid: string;
+  localinvno: string;
+  remarks: string;
+  status: string;
+  booking_status: string;
+  deliverypoint: string;
+  localworkingstarted: string;
+  partiallysupplied: string;
+  approveddate: string | null;
+  partyname: string | null;
+  employeeid: string;
+}
+
+function mapRawStatus(raw: RawOrder): OrderStatus {
+  if (raw.approveddate && raw.approveddate !== "null" && raw.approveddate !== "") return "delivered";
+  if (raw.partiallysupplied === "1") return "dispatched";
+  if (raw.localworkingstarted === "1") return "processing";
+  if (raw.status === "0") return "cancelled";
+  return "pending";
+}
+
+function mapRawOrder(raw: RawOrder): Order {
+  const year = raw.invdate ? raw.invdate.substring(0, 4) : "2025";
+  return {
+    id: raw.id,
+    orderNumber: `BK-${year}-${raw.localinvno.padStart ? raw.localinvno.padStart(4, "0") : raw.localinvno}`,
+    partyId: raw.partyid,
+    partyName: raw.partyname && raw.partyname.trim() ? raw.partyname : `Party #${raw.partyid}`,
+    status: mapRawStatus(raw),
+    items: [],
+    subtotal: 0,
+    discount: 0,
+    tax: 0,
+    total: 0,
+    notes: raw.remarks || undefined,
+    deliveryPoint: raw.deliverypoint || undefined,
+    createdAt: raw.invdate || new Date().toISOString(),
+    updatedAt: raw.invdate || new Date().toISOString(),
+  } as Order;
+}
+
+let _realOrdersCache: Order[] | null = null;
+let _realOrdersFetchedAt = 0;
+const CACHE_TTL = 5 * 60 * 1000;
+
+async function fetchRealOrders(employeeId: string): Promise<Order[]> {
+  const now = Date.now();
+  if (_realOrdersCache && now - _realOrdersFetchedAt < CACHE_TTL) {
+    return _realOrdersCache;
+  }
+
+  let url: string;
+  if (Platform.OS === "web" && typeof window !== "undefined") {
+    const currentOrigin = window.location.origin;
+    const apiOrigin = currentOrigin.includes(":8081")
+      ? currentOrigin.replace(":8081", ":5000")
+      : currentOrigin;
+    url = `${apiOrigin}/api/tcl/orders?employeeid=${employeeId}`;
+  } else {
+    const baseUrl = getApiUrl();
+    url = `${baseUrl}api/tcl/orders?employeeid=${employeeId}`;
+  }
+
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`API error: ${res.status}`);
+  const raw: RawOrder[] = await res.json();
+  const orders = raw.map(mapRawOrder);
+  _realOrdersCache = orders;
+  _realOrdersFetchedAt = now;
+  return orders;
+}
 
 export type OrderStatus = "pending" | "processing" | "dispatched" | "delivered" | "cancelled";
 export type PaymentStatus = "paid" | "unpaid" | "partial";
@@ -59,6 +137,7 @@ export interface Order {
   tax: number;
   total: number;
   notes?: string;
+  deliveryPoint?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -405,16 +484,28 @@ export const MockAPI = {
   },
 
   orders: {
-    async getAll(): Promise<Order[]> {
-      await delay(500);
-      return [...MOCK_ORDERS];
+    async getAll(employeeId = "1013"): Promise<Order[]> {
+      try {
+        return await fetchRealOrders(employeeId);
+      } catch (e) {
+        console.warn("Real API failed, falling back to mock:", e);
+        return [...MOCK_ORDERS];
+      }
     },
 
-    async getById(id: string): Promise<Order> {
-      await delay(300);
-      const order = MOCK_ORDERS.find((o) => o.id === id);
-      if (!order) throw new Error("Order not found");
-      return { ...order };
+    async getById(id: string, employeeId = "1013"): Promise<Order> {
+      try {
+        const orders = await fetchRealOrders(employeeId);
+        const order = orders.find((o) => o.id === id);
+        if (!order) throw new Error("Order not found");
+        return { ...order };
+      } catch (e: any) {
+        if (e.message === "Order not found") throw e;
+        console.warn("Real API failed, falling back to mock:", e);
+        const order = MOCK_ORDERS.find((o) => o.id === id);
+        if (!order) throw new Error("Order not found");
+        return { ...order };
+      }
     },
 
     async create(data: Omit<Order, "id" | "orderNumber" | "createdAt" | "updatedAt">): Promise<Order> {
@@ -427,6 +518,7 @@ export const MockAPI = {
         updatedAt: new Date().toISOString(),
       };
       MOCK_ORDERS.push(newOrder);
+      _realOrdersCache = null;
       return newOrder;
     },
 
@@ -435,12 +527,25 @@ export const MockAPI = {
       const idx = MOCK_ORDERS.findIndex((o) => o.id === id);
       if (idx === -1) throw new Error("Order not found");
       MOCK_ORDERS[idx] = { ...MOCK_ORDERS[idx], ...data, updatedAt: new Date().toISOString() };
+      _realOrdersCache = null;
       return MOCK_ORDERS[idx];
     },
 
-    async getCount(): Promise<{ today: number; total: number; pending: number }> {
-      await delay(200);
-      return { today: 3, total: MOCK_ORDERS.length, pending: MOCK_ORDERS.filter((o) => o.status === "pending").length };
+    async getCount(employeeId = "1013"): Promise<{ today: number; total: number; pending: number }> {
+      try {
+        const orders = await fetchRealOrders(employeeId);
+        const today = new Date().toISOString().split("T")[0];
+        const todayCount = orders.filter((o) => o.createdAt.startsWith(today)).length;
+        const pendingCount = orders.filter((o) => o.status === "pending").length;
+        return { today: todayCount, total: orders.length, pending: pendingCount };
+      } catch {
+        return { today: 3, total: MOCK_ORDERS.length, pending: MOCK_ORDERS.filter((o) => o.status === "pending").length };
+      }
+    },
+
+    invalidateCache() {
+      _realOrdersCache = null;
+      _realOrdersFetchedAt = 0;
     },
   },
 

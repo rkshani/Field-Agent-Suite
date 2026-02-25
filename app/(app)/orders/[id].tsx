@@ -74,7 +74,19 @@ export default function OrderDetailScreen() {
           </View>
         </View>
 
-        {order.notes && (
+        {!!order.deliveryPoint && (
+          <View style={[styles.infoRow, { marginTop: 10 }]}>
+            <View style={[styles.infoIcon, { backgroundColor: "#FEF3C7" }]}>
+              <Feather name="truck" size={15} color={Colors.warning} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.infoLabel}>Delivery Point</Text>
+              <Text style={styles.infoValue}>{order.deliveryPoint}</Text>
+            </View>
+          </View>
+        )}
+
+        {order.notes && order.notes.trim() !== "" && (
           <View style={[styles.infoRow, { marginTop: 10 }]}>
             <View style={[styles.infoIcon, { backgroundColor: Colors.gray100 }]}>
               <Feather name="file-text" size={15} color={Colors.gray500} />
@@ -88,6 +100,16 @@ export default function OrderDetailScreen() {
       </Card>
 
       <Text style={styles.sectionTitle}>Order Items</Text>
+      {order.items.length === 0 && (
+        <Card style={{ marginBottom: 8 }}>
+          <View style={{ alignItems: "center", paddingVertical: 18, gap: 8 }}>
+            <Feather name="package" size={32} color={Colors.gray300} />
+            <Text style={{ fontSize: 13, color: Colors.gray400, fontFamily: "Poppins_400Regular" }}>
+              Item details not available yet
+            </Text>
+          </View>
+        </Card>
+      )}
       {order.items.map((item, idx) => (
         <Card key={item.id} style={styles.itemCard}>
           <View style={styles.itemRow}>
