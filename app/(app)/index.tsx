@@ -8,39 +8,47 @@ import {
   TextInput,
   RefreshControl,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { useAuth } from "@/context/AuthContext";
-import { MockAPI, Order, formatCurrency, formatDate } from "@/lib/mockApi";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { Card } from "@/components/ui/Card";
-import Colors from "@/constants/colors";
+import { MockAPI, Order, OrderStatus } from "@/lib/mockApi";
 import * as Haptics from "expo-haptics";
 
-const STATUSES = ["all", "pending", "processing", "dispatched", "delivered", "cancelled"] as const;
-type FilterStatus = typeof STATUSES[number];
+const TCL_GREEN = "#0A6B3C";
+const TCL_GREEN_LIGHT = "#E6F4ED";
+const TCL_GREEN_DARK = "#085530";
+
+const STATUS_FILTERS: { key: "all" | OrderStatus; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "outstanding", label: "Outstanding" },
+  { key: "processing", label: "Processing" },
+  { key: "partiallysupplied", label: "Partial Supply" },
+  { key: "approved", label: "Approved" },
+  { key: "cancelled", label: "Cancelled" },
+];
+
+const STATUS_LABELS: Record<OrderStatus, string> = {
+  outstanding: "Outstanding",
+  processing: "Processing",
+  partiallysupplied: "Partial Supply",
+  approved: "Approved",
+  cancelled: "Cancelled",
+};
 
 export default function HomeScreen() {
-  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const [orders, setOrders] = useState<Order[]>([]);
   const [filtered, setFiltered] = useState<Order[]>([]);
   const [search, setSearch] = useState("");
-  const [activeStatus, setActiveStatus] = useState<FilterStatus>("all");
-  const [counts, setCounts] = useState({ today: 0, total: 0, pending: 0 });
+  const [activeStatus, setActiveStatus] = useState<"all" | OrderStatus>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchData = async () => {
-    const [data, c] = await Promise.all([
-      MockAPI.orders.getAll(),
-      MockAPI.orders.getCount(),
-    ]);
+    const data = await MockAPI.orders.getAll();
     setOrders(data);
-    setCounts(c);
   };
 
   useEffect(() => {
@@ -54,7 +62,7 @@ export default function HomeScreen() {
       const q = search.toLowerCase();
       result = result.filter(
         (o) =>
-          o.orderNumber.toLowerCase().includes(q) ||
+          o.id.includes(q) ||
           o.partyName.toLowerCase().includes(q)
       );
     }
@@ -68,138 +76,102 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const renderHeader = () => (
-    <View>
-      <LinearGradient colors={[Colors.primary, "#0D2045"]} style={styles.hero}>
-        <View style={styles.heroGreet}>
-          <View>
-            <Text style={styles.greetText}>Welcome back,</Text>
-            <Text style={styles.greetName}>{user?.name}</Text>
-            <Text style={styles.greetArea}>{user?.area}</Text>
-          </View>
-          <View style={styles.dateChip}>
-            <Text style={styles.dateDay}>
-              {new Date().toLocaleDateString("en-PK", { day: "numeric" })}
-            </Text>
-            <Text style={styles.dateMonth}>
-              {new Date().toLocaleDateString("en-PK", { month: "short" })}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.statsRow}>
-          <StatBox label="Today" value={counts.today} color="#34D399" />
-          <View style={styles.statsDivider} />
-          <StatBox label="Total" value={counts.total} color="#60A5FA" />
-          <View style={styles.statsDivider} />
-          <StatBox label="Pending" value={counts.pending} color="#FBBF24" />
-        </View>
-      </LinearGradient>
-
-      <View style={styles.searchBar}>
-        <Feather name="search" size={16} color={Colors.gray400} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search orders or parties..."
-          value={search}
-          onChangeText={setSearch}
-          placeholderTextColor={Colors.gray400}
-        />
-        {!!search && (
-          <Pressable onPress={() => setSearch("")} hitSlop={8}>
-            <Feather name="x-circle" size={16} color={Colors.gray400} />
-          </Pressable>
-        )}
-      </View>
-
-      <FlatList
-        horizontal
-        data={STATUSES}
-        keyExtractor={(s) => s}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterList}
-        renderItem={({ item }) => (
-          <Pressable
-            style={[styles.filterChip, item === activeStatus && styles.filterChipActive]}
-            onPress={() => {
-              Haptics.selectionAsync();
-              setActiveStatus(item);
-            }}
-          >
-            <Text style={[styles.filterText, item === activeStatus && styles.filterTextActive]}>
-              {item.charAt(0).toUpperCase() + item.slice(1)}
-            </Text>
-          </Pressable>
-        )}
-      />
-
-      <View style={styles.listHeader}>
-        <Text style={styles.listTitle}>
-          {filtered.length} {activeStatus === "all" ? "Orders" : activeStatus.charAt(0).toUpperCase() + activeStatus.slice(1) + " Orders"}
-        </Text>
-      </View>
-    </View>
-  );
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   if (loading) {
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator color={Colors.accent} size="large" />
+      <View style={[styles.loadingContainer, { paddingTop: topPad }]}>
+        <ActivityIndicator color={TCL_GREEN} size="large" />
+        <Text style={styles.loadingText}>Loading orders...</Text>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
+      <View style={[styles.header, { paddingTop: topPad + 12 }]}>
+        <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
+          <Feather name="arrow-left" size={22} color="#fff" />
+        </Pressable>
+        <Text style={styles.headerTitle}>My Old Orders Dashboard</Text>
+      </View>
+
+      <View style={styles.searchRow}>
+        <Feather name="search" size={15} color="#666" />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search by ID or party..."
+          value={search}
+          onChangeText={setSearch}
+          placeholderTextColor="#999"
+        />
+        {!!search && (
+          <Pressable onPress={() => setSearch("")} hitSlop={8}>
+            <Feather name="x" size={15} color="#999" />
+          </Pressable>
+        )}
+      </View>
+
+      <FlatList
+        horizontal
+        data={STATUS_FILTERS}
+        keyExtractor={(s) => s.key}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterList}
+        renderItem={({ item }) => (
+          <Pressable
+            style={[styles.filterChip, item.key === activeStatus && styles.filterChipActive]}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setActiveStatus(item.key);
+            }}
+          >
+            <Text style={[styles.filterText, item.key === activeStatus && styles.filterTextActive]}>
+              {item.label}
+            </Text>
+          </Pressable>
+        )}
+      />
+
+      <View style={styles.tableHeader}>
+        <Text style={[styles.colHead, styles.colId]}>ID</Text>
+        <Text style={[styles.colHead, styles.colDate]}>DATE</Text>
+        <Text style={[styles.colHead, styles.colParty]}>PARTY</Text>
+        <Text style={[styles.colHead, styles.colStatus]}>STATUS</Text>
+      </View>
+
       <FlatList
         data={filtered}
         keyExtractor={(o) => o.id}
-        contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 90 }}
-        ListHeaderComponent={renderHeader}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={TCL_GREEN} />
         }
-        scrollEnabled
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Feather name="inbox" size={52} color={Colors.gray300} />
-            <Text style={styles.emptyTitle}>No orders found</Text>
-            <Text style={styles.emptyText}>
-              {search ? "Try a different search term" : "Tap + to create your first order"}
-            </Text>
+            <Feather name="inbox" size={44} color="#ccc" />
+            <Text style={styles.emptyText}>No orders found</Text>
           </View>
         }
-        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         renderItem={({ item: order }) => (
           <Pressable
-            onPress={() =>
-              router.push({ pathname: "/(app)/orders/[id]", params: { id: order.id } })
-            }
-            style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1 })}
+            onPress={() => router.push({ pathname: "/(app)/orders/[id]", params: { id: order.id } })}
+            style={({ pressed }) => [styles.row, { opacity: pressed ? 0.82 : 1 }]}
           >
-            <Card>
-              <View style={styles.orderTop}>
-                <View style={styles.orderLeft}>
-                  <Text style={styles.orderNum}>{order.orderNumber}</Text>
-                  <Text style={styles.orderParty}>{order.partyName}</Text>
-                </View>
-                <StatusBadge status={order.status} size="sm" />
+            <Text style={[styles.cell, styles.colId, styles.cellId]}>{order.id}</Text>
+            <Text style={[styles.cell, styles.colDate]}>
+              {order.createdAt ? order.createdAt.substring(0, 10) : "—"}
+            </Text>
+            <Text style={[styles.cell, styles.colParty]} numberOfLines={2}>
+              {order.partyName}
+            </Text>
+            <View style={[styles.colStatus, styles.statusCell]}>
+              <View style={[styles.statusPill, { backgroundColor: getStatusBg(order.status) }]}>
+                <Text style={[styles.statusText, { color: getStatusColor(order.status) }]}>
+                  {STATUS_LABELS[order.status] || order.status}
+                </Text>
               </View>
-
-              <View style={styles.orderBottom}>
-                {order.items.length > 0 && (
-                  <View style={styles.orderMeta}>
-                    <Feather name="package" size={12} color={Colors.gray400} />
-                    <Text style={styles.orderMetaText}>{order.items.length} items</Text>
-                  </View>
-                )}
-                <View style={styles.orderMeta}>
-                  <Feather name="calendar" size={12} color={Colors.gray400} />
-                  <Text style={styles.orderMetaText}>{formatDate(order.createdAt)}</Text>
-                </View>
-                <Text style={styles.orderAmount}>{formatCurrency(order.total)}</Text>
-              </View>
-            </Card>
+            </View>
           </Pressable>
         )}
       />
@@ -208,103 +180,149 @@ export default function HomeScreen() {
         style={[styles.fab, { bottom: insets.bottom + 20 }]}
         onPress={() => router.push("/(app)/orders/create")}
       >
-        <Feather name="plus" size={28} color={Colors.white} />
+        <Feather name="plus" size={26} color="#fff" />
       </Pressable>
     </View>
   );
 }
 
-function StatBox({ label, value, color }: { label: string; value: number; color: string }) {
-  return (
-    <View style={styles.statBox}>
-      <Text style={[styles.statValue, { color }]}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
+function getStatusColor(status: OrderStatus): string {
+  switch (status) {
+    case "approved": return "#0A6B3C";
+    case "processing": return "#1D4ED8";
+    case "partiallysupplied": return "#7C3AED";
+    case "cancelled": return "#DC2626";
+    default: return "#0A6B3C";
+  }
+}
+
+function getStatusBg(status: OrderStatus): string {
+  switch (status) {
+    case "approved": return "#E6F4ED";
+    case "processing": return "#DBEAFE";
+    case "partiallysupplied": return "#EDE9FE";
+    case "cancelled": return "#FEE2E2";
+    default: return "#E6F4ED";
+  }
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.gray50 },
-  loading: { flex: 1, alignItems: "center", justifyContent: "center" },
-  hero: { padding: 20, paddingBottom: 24 },
-  heroGreet: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20 },
-  greetText: { color: "rgba(255,255,255,0.55)", fontSize: 13, fontFamily: "Poppins_400Regular" },
-  greetName: { color: Colors.white, fontSize: 20, fontWeight: "700", fontFamily: "Poppins_700Bold", marginTop: 2 },
-  greetArea: { color: "rgba(255,255,255,0.45)", fontSize: 12, fontFamily: "Poppins_400Regular", marginTop: 2 },
-  dateChip: {
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderRadius: 12,
-    padding: 10,
-    alignItems: "center",
-    minWidth: 54,
-  },
-  dateDay: { color: Colors.white, fontSize: 22, fontWeight: "700", fontFamily: "Poppins_700Bold" },
-  dateMonth: { color: "rgba(255,255,255,0.6)", fontSize: 12, fontFamily: "Poppins_400Regular" },
-  statsRow: {
-    flexDirection: "row",
-    backgroundColor: "rgba(255,255,255,0.1)",
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 8,
-  },
-  statBox: { flex: 1, alignItems: "center" },
-  statValue: { fontSize: 26, fontWeight: "700", fontFamily: "Poppins_700Bold" },
-  statLabel: { color: "rgba(255,255,255,0.55)", fontSize: 11, fontFamily: "Poppins_400Regular", marginTop: 2 },
-  statsDivider: { width: 1, backgroundColor: "rgba(255,255,255,0.15)", marginVertical: 4 },
-  searchBar: {
+  container: { flex: 1, backgroundColor: "#F5F5F5" },
+  loadingContainer: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F5F5F5", gap: 12 },
+  loadingText: { fontSize: 14, color: "#666", fontFamily: "Poppins_400Regular" },
+
+  header: {
+    backgroundColor: TCL_GREEN,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    backgroundColor: Colors.white,
-    marginHorizontal: 14,
-    marginTop: 14,
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    gap: 12,
+  },
+  backBtn: { padding: 2 },
+  headerTitle: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "700",
+    fontFamily: "Poppins_700Bold",
+    flex: 1,
+    textAlign: "center",
+    marginRight: 34,
+  },
+
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fff",
+    marginHorizontal: 12,
+    marginTop: 10,
     marginBottom: 4,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "#E0E0E0",
   },
-  searchInput: { flex: 1, fontSize: 14, color: Colors.gray900, fontFamily: "Poppins_400Regular" },
-  filterList: { paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
+  searchInput: { flex: 1, fontSize: 13, color: "#333", fontFamily: "Poppins_400Regular" },
+
+  filterList: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: Colors.gray100,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    backgroundColor: "#E8E8E8",
+    borderWidth: 1,
+    borderColor: "#ddd",
   },
-  filterChipActive: { backgroundColor: Colors.primary },
-  filterText: { fontSize: 13, color: Colors.gray600, fontFamily: "Poppins_500Medium" },
-  filterTextActive: { color: Colors.white },
-  listHeader: { paddingHorizontal: 2, marginBottom: 10 },
-  listTitle: { fontSize: 15, fontWeight: "700", color: Colors.gray700, fontFamily: "Poppins_700Bold" },
-  orderTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 },
-  orderLeft: { flex: 1, marginRight: 10 },
-  orderNum: { fontSize: 14, fontWeight: "700", color: Colors.gray900, fontFamily: "Poppins_700Bold" },
-  orderParty: { fontSize: 13, color: Colors.gray500, fontFamily: "Poppins_400Regular", marginTop: 2 },
-  orderBottom: { flexDirection: "row", alignItems: "center", gap: 12 },
-  orderMeta: { flexDirection: "row", alignItems: "center", gap: 4 },
-  orderMetaText: { fontSize: 12, color: Colors.gray400, fontFamily: "Poppins_400Regular" },
-  orderAmount: { marginLeft: "auto", fontSize: 15, fontWeight: "700", color: Colors.gray900, fontFamily: "Poppins_700Bold" },
+  filterChipActive: { backgroundColor: TCL_GREEN, borderColor: TCL_GREEN_DARK },
+  filterText: { fontSize: 12, color: "#555", fontFamily: "Poppins_500Medium" },
+  filterTextActive: { color: "#fff" },
+
+  tableHeader: {
+    flexDirection: "row",
+    backgroundColor: TCL_GREEN,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    alignItems: "center",
+  },
+  colHead: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
+    fontFamily: "Poppins_700Bold",
+    textAlign: "center",
+  },
+
+  colId: { width: 60 },
+  colDate: { width: 90, textAlign: "center" },
+  colParty: { flex: 1, textAlign: "center" },
+  colStatus: { width: 90, alignItems: "center" },
+
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fff",
+    borderWidth: 1.5,
+    borderColor: TCL_GREEN,
+    borderRadius: 8,
+    marginHorizontal: 10,
+    marginVertical: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  cell: {
+    fontSize: 12,
+    color: "#333",
+    fontFamily: "Poppins_400Regular",
+    textAlign: "center",
+  },
+  cellId: { fontWeight: "700", fontFamily: "Poppins_700Bold", color: "#111" },
+  statusCell: { justifyContent: "center" },
+  statusPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 4,
+    alignItems: "center",
+  },
+  statusText: { fontSize: 10, fontWeight: "600", fontFamily: "Poppins_600SemiBold" },
+
   empty: { alignItems: "center", paddingTop: 60, gap: 10 },
-  emptyTitle: { fontSize: 17, fontWeight: "700", color: Colors.gray700, fontFamily: "Poppins_700Bold" },
-  emptyText: { fontSize: 14, color: Colors.gray400, fontFamily: "Poppins_400Regular", textAlign: "center" },
+  emptyText: { fontSize: 14, color: "#999", fontFamily: "Poppins_400Regular" },
+
   fab: {
     position: "absolute",
-    right: 20,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: Colors.accent,
+    right: 18,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: TCL_GREEN,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: Colors.accent,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.45,
-    shadowRadius: 14,
-    elevation: 8,
+    elevation: 6,
+    shadowColor: TCL_GREEN,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
   },
 });

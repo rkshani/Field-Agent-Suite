@@ -108,7 +108,7 @@ export default function AppLayout() {
         >
           <Stack.Screen
             name="index"
-            options={{ title: "My Orders" }}
+            options={{ headerShown: false }}
           />
           <Stack.Screen
             name="orders/create"
@@ -117,7 +117,11 @@ export default function AppLayout() {
 
           <Stack.Screen
             name="orders/[id]"
-            options={{ title: "Order Details", headerLeft: () => <BackBtn /> }}
+            options={{
+              title: "Order Details",
+              headerLeft: () => <BackBtn />,
+              headerStyle: { backgroundColor: "#0A6B3C" },
+            }}
           />
           <Stack.Screen
             name="parties/index"

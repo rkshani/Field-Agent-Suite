@@ -5,16 +5,15 @@ import {
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  Alert,
-  Pressable,
+  Platform,
 } from "react-native";
-import { useLocalSearchParams, router } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Feather } from "@expo/vector-icons";
-import { MockAPI, Order, formatCurrency, formatDate } from "@/lib/mockApi";
-import { Card } from "@/components/ui/Card";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import Colors from "@/constants/colors";
+import { MockAPI, Order, OrderItem, formatDateTime } from "@/lib/mockApi";
+
+const TCL_GREEN = "#0A6B3C";
+const TCL_GREEN_LIGHT = "#E6F4ED";
+const TCL_GREEN_DARK = "#085530";
 
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -28,10 +27,13 @@ export default function OrderDetailScreen() {
     }
   }, [id]);
 
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator color={Colors.accent} size="large" />
+        <ActivityIndicator color={TCL_GREEN} size="large" />
+        <Text style={styles.loadingText}>Loading order...</Text>
       </View>
     );
   }
@@ -39,190 +41,233 @@ export default function OrderDetailScreen() {
   if (!order) {
     return (
       <View style={styles.center}>
-        <Feather name="alert-circle" size={48} color={Colors.gray300} />
         <Text style={styles.errorText}>Order not found</Text>
       </View>
     );
   }
 
-  const canEdit = order.status === "pending";
+  const gross = order.grossAmount || order.subtotal || 0;
+  const disc = order.discountAmount || order.discount || 0;
+  const net = order.netAmount || order.total || (gross - disc);
 
   return (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={{ padding: 14, paddingBottom: insets.bottom + 24 }}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
       showsVerticalScrollIndicator={false}
     >
-      <Card style={{ marginBottom: 12 }}>
-        <View style={styles.orderHeaderRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.orderNum}>{order.orderNumber}</Text>
-            <Text style={styles.orderDate}>{formatDate(order.createdAt)}</Text>
-          </View>
-          <StatusBadge status={order.status} />
+      <View style={styles.topBoxRow}>
+        <View style={[styles.topBox, { marginRight: 4 }]}>
+          <Text style={styles.topBoxLabel}>DATE AND TIME :</Text>
+          <Text style={styles.topBoxValue}>{formatDateTime(order.createdAt)}</Text>
+        </View>
+        <View style={[styles.topBox, { marginLeft: 4 }]}>
+          <Text style={styles.topBoxLabel}>ID : {order.id}</Text>
+        </View>
+      </View>
+
+      <View style={styles.infoSection}>
+        <InfoRow label="Party Name" value={order.partyName.startsWith("Party #") ? "" : order.partyName} />
+        <InfoRow label="Package Name" value={order.packageId || ""} />
+        <InfoRow label="Delivery Point" value={order.deliveryPoint || ""} />
+        <InfoRow label="Delivery Party" value={order.deliveryParty || ""} />
+        <InfoRow label="Order Remarks" value={order.notes || ""} />
+        <InfoRow label="Order By" value={order.orderUser || ""} isLast />
+      </View>
+
+      <View style={styles.tableSection}>
+        <View style={styles.tableHeaderRow}>
+          <Text style={[styles.tableHead, styles.tColCode]}>ITEM CODE</Text>
+          <Text style={[styles.tableHead, styles.tColPrice]}>PRICE</Text>
+          <Text style={[styles.tableHead, styles.tColQty]}>QTY</Text>
+          <Text style={[styles.tableHead, styles.tColPct]}>%AGE</Text>
+          <Text style={[styles.tableHead, styles.tColTotal]}>TOTAL</Text>
         </View>
 
-        <View style={styles.divider} />
+        {order.items.length === 0 ? (
+          <View style={styles.noItemsRow}>
+            <Text style={styles.noItemsText}>No item details available</Text>
+          </View>
+        ) : (
+          order.items.map((item, idx) => (
+            <ItemRow key={item.id} item={item} isEven={idx % 2 === 0} />
+          ))
+        )}
+      </View>
 
-        <View style={styles.infoRow}>
-          <View style={[styles.infoIcon, { backgroundColor: "#EDE9FE" }]}>
-            <Feather name="users" size={15} color={Colors.purple} />
-          </View>
-          <View>
-            <Text style={styles.infoLabel}>Party</Text>
-            <Text style={styles.infoValue}>{order.partyName}</Text>
-          </View>
+      <View style={styles.tableSection}>
+        <View style={styles.tableHeaderRow}>
+          <Text style={[styles.tableHead, { flex: 1, textAlign: "center" }]}>Gross Amount</Text>
+          <Text style={[styles.tableHead, { flex: 1, textAlign: "center" }]}>Discount</Text>
+          <Text style={[styles.tableHead, { flex: 1, textAlign: "center" }]}>Net Amount</Text>
         </View>
-
-        {!!order.deliveryPoint && (
-          <View style={[styles.infoRow, { marginTop: 10 }]}>
-            <View style={[styles.infoIcon, { backgroundColor: "#FEF3C7" }]}>
-              <Feather name="truck" size={15} color={Colors.warning} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.infoLabel}>Delivery Point</Text>
-              <Text style={styles.infoValue}>{order.deliveryPoint}</Text>
-            </View>
-          </View>
-        )}
-
-        {order.notes && order.notes.trim() !== "" && (
-          <View style={[styles.infoRow, { marginTop: 10 }]}>
-            <View style={[styles.infoIcon, { backgroundColor: Colors.gray100 }]}>
-              <Feather name="file-text" size={15} color={Colors.gray500} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.infoLabel}>Notes</Text>
-              <Text style={styles.notesText}>{order.notes}</Text>
-            </View>
-          </View>
-        )}
-      </Card>
-
-      <Text style={styles.sectionTitle}>Order Items</Text>
-      {order.items.length === 0 && (
-        <Card style={{ marginBottom: 8 }}>
-          <View style={{ alignItems: "center", paddingVertical: 18, gap: 8 }}>
-            <Feather name="package" size={32} color={Colors.gray300} />
-            <Text style={{ fontSize: 13, color: Colors.gray400, fontFamily: "Poppins_400Regular" }}>
-              Item details not available yet
-            </Text>
-          </View>
-        </Card>
-      )}
-      {order.items.map((item, idx) => (
-        <Card key={item.id} style={styles.itemCard}>
-          <View style={styles.itemRow}>
-            <View style={styles.itemNum}>
-              <Text style={styles.itemNumText}>{idx + 1}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemName}>{item.productName}</Text>
-              <Text style={styles.itemSku}>{item.sku}</Text>
-            </View>
-            <Text style={styles.itemTotal}>{formatCurrency(item.total)}</Text>
-          </View>
-          <View style={styles.itemMeta}>
-            <View style={styles.metaChip}>
-              <Text style={styles.metaChipText}>Qty: {item.quantity}</Text>
-            </View>
-            <View style={styles.metaChip}>
-              <Text style={styles.metaChipText}>{formatCurrency(item.unitPrice)}/unit</Text>
-            </View>
-            {item.discount > 0 && (
-              <View style={[styles.metaChip, { backgroundColor: "#FEE2E2" }]}>
-                <Text style={[styles.metaChipText, { color: Colors.danger }]}>
-                  -disc {formatCurrency(item.discount)}
-                </Text>
-              </View>
-            )}
-          </View>
-        </Card>
-      ))}
-
-      <Card style={styles.summaryCard}>
-        <Text style={styles.sectionTitle}>Summary</Text>
-        <SummaryRow label="Subtotal" value={formatCurrency(order.subtotal)} />
-        {order.discount > 0 && (
-          <SummaryRow label="Discount" value={`-${formatCurrency(order.discount)}`} valueColor={Colors.danger} />
-        )}
-        {order.tax > 0 && <SummaryRow label="Tax" value={formatCurrency(order.tax)} />}
-        <View style={styles.totalDivider} />
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Total Amount</Text>
-          <Text style={styles.totalValue}>{formatCurrency(order.total)}</Text>
+        <View style={styles.summaryDataRow}>
+          <Text style={[styles.summaryVal, { flex: 1 }]}>{gross.toFixed(1)}</Text>
+          <Text style={[styles.summaryVal, { flex: 1, color: "#DC2626" }]}>
+            {disc > 0 ? `-${disc.toFixed(1)}` : disc.toFixed(1)}
+          </Text>
+          <Text style={[styles.summaryVal, { flex: 1 }]}>{net.toFixed(1)}</Text>
         </View>
-      </Card>
-
-      {canEdit && (
-        <Pressable
-          style={({ pressed }) => [styles.editBtn, { opacity: pressed ? 0.85 : 1 }]}
-          onPress={() =>
-            Alert.alert(
-              "Edit Order",
-              "Order editing will be enabled once real API is integrated.",
-              [{ text: "OK" }]
-            )
-          }
-        >
-          <Feather name="edit-2" size={17} color={Colors.white} />
-          <Text style={styles.editBtnText}>Edit Order</Text>
-        </Pressable>
-      )}
+      </View>
     </ScrollView>
   );
 }
 
-function SummaryRow({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
+function InfoRow({ label, value, isLast }: { label: string; value: string; isLast?: boolean }) {
   return (
-    <View style={styles.summaryRow}>
-      <Text style={styles.summaryLabel}>{label}</Text>
-      <Text style={[styles.summaryValue, valueColor ? { color: valueColor } : {}]}>{value}</Text>
+    <View style={[styles.infoRow, !isLast && styles.infoRowBorder]}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={styles.infoValue}>{value || ""}</Text>
+    </View>
+  );
+}
+
+function ItemRow({ item, isEven }: { item: OrderItem; isEven: boolean }) {
+  return (
+    <View style={[styles.itemRow, { backgroundColor: isEven ? TCL_GREEN_LIGHT : "#fff" }]}>
+      <Text style={[styles.itemCell, styles.tColCode]}>{item.sku}</Text>
+      <Text style={[styles.itemCell, styles.tColPrice]}>{item.unitPrice}</Text>
+      <Text style={[styles.itemCell, styles.tColQty]}>{item.quantity}</Text>
+      <Text style={[styles.itemCell, styles.tColPct]}>{item.discountPct ?? 0}</Text>
+      <Text style={[styles.itemCell, styles.tColTotal]}>{item.total.toFixed(1)}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: Colors.gray50 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  errorText: { fontSize: 16, color: Colors.gray400, fontFamily: "Poppins_400Regular" },
-  orderHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 },
-  orderNum: { fontSize: 17, fontWeight: "700", color: Colors.gray900, fontFamily: "Poppins_700Bold" },
-  orderDate: { fontSize: 12, color: Colors.gray400, fontFamily: "Poppins_400Regular", marginTop: 4 },
-  divider: { height: 1, backgroundColor: Colors.gray100, marginBottom: 14 },
-  infoRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  infoIcon: { width: 34, height: 34, borderRadius: 9, alignItems: "center", justifyContent: "center" },
-  infoLabel: { fontSize: 11, color: Colors.gray400, fontFamily: "Poppins_400Regular" },
-  infoValue: { fontSize: 14, fontWeight: "600", color: Colors.gray900, fontFamily: "Poppins_600SemiBold" },
-  notesText: { fontSize: 13, color: Colors.gray600, fontFamily: "Poppins_400Regular" },
-  sectionTitle: { fontSize: 15, fontWeight: "700", color: Colors.gray900, fontFamily: "Poppins_700Bold", marginBottom: 10 },
-  itemCard: { marginBottom: 8 },
-  itemRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 10 },
-  itemNum: { width: 28, height: 28, borderRadius: 8, backgroundColor: Colors.primary, alignItems: "center", justifyContent: "center" },
-  itemNumText: { color: Colors.white, fontSize: 13, fontWeight: "700", fontFamily: "Poppins_700Bold" },
-  itemName: { fontSize: 14, fontWeight: "600", color: Colors.gray900, fontFamily: "Poppins_600SemiBold" },
-  itemSku: { fontSize: 11, color: Colors.gray400, fontFamily: "Poppins_400Regular", marginTop: 2 },
-  itemTotal: { fontSize: 14, fontWeight: "700", color: Colors.gray900, fontFamily: "Poppins_700Bold" },
-  itemMeta: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  metaChip: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, backgroundColor: Colors.gray100 },
-  metaChipText: { fontSize: 12, color: Colors.gray600, fontFamily: "Poppins_500Medium" },
-  summaryCard: { marginTop: 4, marginBottom: 14 },
-  summaryRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 8 },
-  summaryLabel: { fontSize: 14, color: Colors.gray500, fontFamily: "Poppins_400Regular" },
-  summaryValue: { fontSize: 14, color: Colors.gray800, fontFamily: "Poppins_500Medium" },
-  totalDivider: { height: 1, backgroundColor: Colors.gray200, marginVertical: 10 },
-  totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  totalLabel: { fontSize: 16, fontWeight: "700", color: Colors.gray900, fontFamily: "Poppins_700Bold" },
-  totalValue: { fontSize: 18, fontWeight: "700", color: Colors.primary, fontFamily: "Poppins_700Bold" },
-  editBtn: {
+  scroll: { flex: 1, backgroundColor: "#F5F5F5" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F5F5F5", gap: 12 },
+  loadingText: { fontSize: 14, color: "#666", fontFamily: "Poppins_400Regular" },
+  errorText: { fontSize: 15, color: "#999", fontFamily: "Poppins_400Regular" },
+
+  topBoxRow: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: Colors.accent,
-    paddingVertical: 15,
-    borderRadius: 14,
+    margin: 12,
     marginBottom: 8,
   },
-  editBtnText: { color: Colors.white, fontSize: 16, fontWeight: "700", fontFamily: "Poppins_700Bold" },
+  topBox: {
+    flex: 1,
+    backgroundColor: TCL_GREEN,
+    borderRadius: 6,
+    padding: 10,
+    justifyContent: "center",
+  },
+  topBoxLabel: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
+    fontFamily: "Poppins_700Bold",
+  },
+  topBoxValue: {
+    color: "#fff",
+    fontSize: 12,
+    fontFamily: "Poppins_400Regular",
+    marginTop: 2,
+  },
+
+  infoSection: {
+    backgroundColor: "#fff",
+    marginHorizontal: 12,
+    marginBottom: 10,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#ddd",
+    overflow: "hidden",
+  },
+  infoRow: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  infoRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: "#E8E8E8",
+  },
+  infoLabel: {
+    fontSize: 13,
+    fontWeight: "700",
+    fontFamily: "Poppins_700Bold",
+    color: "#222",
+    flex: 1,
+  },
+  infoValue: {
+    fontSize: 13,
+    fontFamily: "Poppins_400Regular",
+    color: "#444",
+    flex: 1,
+    textAlign: "right",
+  },
+
+  tableSection: {
+    marginHorizontal: 12,
+    marginBottom: 10,
+    borderRadius: 6,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: TCL_GREEN,
+  },
+  tableHeaderRow: {
+    flexDirection: "row",
+    backgroundColor: TCL_GREEN,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+  },
+  tableHead: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "700",
+    fontFamily: "Poppins_700Bold",
+    textAlign: "center",
+  },
+
+  tColCode: { flex: 2, textAlign: "center" },
+  tColPrice: { flex: 1.5, textAlign: "center" },
+  tColQty: { flex: 1, textAlign: "center" },
+  tColPct: { flex: 1, textAlign: "center" },
+  tColTotal: { flex: 1.5, textAlign: "center" },
+
+  itemRow: {
+    flexDirection: "row",
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#C5E0D0",
+  },
+  itemCell: {
+    fontSize: 12,
+    fontFamily: "Poppins_400Regular",
+    color: "#222",
+    textAlign: "center",
+  },
+
+  noItemsRow: {
+    backgroundColor: TCL_GREEN_LIGHT,
+    paddingVertical: 18,
+    alignItems: "center",
+    borderTopWidth: 1,
+    borderTopColor: "#C5E0D0",
+  },
+  noItemsText: {
+    fontSize: 13,
+    color: TCL_GREEN,
+    fontFamily: "Poppins_400Regular",
+  },
+
+  summaryDataRow: {
+    flexDirection: "row",
+    backgroundColor: TCL_GREEN_LIGHT,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#C5E0D0",
+  },
+  summaryVal: {
+    fontSize: 13,
+    fontWeight: "600",
+    fontFamily: "Poppins_600SemiBold",
+    color: "#0A6B3C",
+    textAlign: "center",
+  },
 });

@@ -112,8 +112,11 @@ export default function CreateOrderScreen() {
       await MockAPI.orders.create({
         partyId: selectedParty.id,
         partyName: selectedParty.name,
-        status: "pending",
+        status: "outstanding",
         items: orderItems,
+        grossAmount: subtotal,
+        discountAmount: totalDiscount,
+        netAmount: total,
         subtotal,
         discount: totalDiscount,
         tax: 0,

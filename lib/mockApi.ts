@@ -1,4 +1,3 @@
-import { Crypto } from "expo-crypto";
 import { Platform } from "react-native";
 import { getApiUrl } from "./query-client";
 
@@ -9,68 +8,87 @@ interface RawOrder {
   orderby: string;
   invdate: string;
   partyid: string;
-  localinvno: string;
+  package_id: string;
   remarks: string;
   status: string;
   booking_status: string;
-  deliverypoint: string;
-  localworkingstarted: string;
-  partiallysupplied: string;
-  approveddate: string | null;
-  partyname: string | null;
   employeeid: string;
+  localinvno: string;
+  booking_type: string;
+  localworkingstarted: string;
+  orderuser: string;
+  deliverypoint: string;
+  goodsagency: string;
+  delivery_party: string;
+  approveddate: string | null;
+  partiallysupplied: string;
+  partyname: string | null;
+  party_orders: string | null;
+  goodsagency_id: string;
+}
+
+interface RawOrderItem {
+  id: string;
+  item_code: string;
+  price: string;
+  qty: string;
+  disc_perc: string;
+  total: string;
+  item_name?: string;
 }
 
 function mapRawStatus(raw: RawOrder): OrderStatus {
-  if (raw.approveddate && raw.approveddate !== "null" && raw.approveddate !== "") return "delivered";
-  if (raw.partiallysupplied === "1") return "dispatched";
+  if (raw.approveddate && raw.approveddate !== "null" && raw.approveddate !== "") return "approved";
+  if (raw.partiallysupplied === "1") return "partiallysupplied";
   if (raw.localworkingstarted === "1") return "processing";
-  if (raw.status === "0") return "cancelled";
-  return "pending";
+  if (raw.status === "0" || raw.booking_status === "0") return "cancelled";
+  return "outstanding";
 }
 
 function mapRawOrder(raw: RawOrder): Order {
-  const year = raw.invdate ? raw.invdate.substring(0, 4) : "2025";
   return {
     id: raw.id,
-    orderNumber: `BK-${year}-${raw.localinvno.padStart ? raw.localinvno.padStart(4, "0") : raw.localinvno}`,
+    orderNumber: raw.localinvno || raw.id,
     partyId: raw.partyid,
     partyName: raw.partyname && raw.partyname.trim() ? raw.partyname : `Party #${raw.partyid}`,
+    packageId: raw.package_id || undefined,
     status: mapRawStatus(raw),
     items: [],
+    grossAmount: 0,
+    discountAmount: 0,
+    netAmount: 0,
     subtotal: 0,
     discount: 0,
     tax: 0,
     total: 0,
     notes: raw.remarks || undefined,
     deliveryPoint: raw.deliverypoint || undefined,
+    deliveryParty: raw.delivery_party || undefined,
+    orderUser: raw.orderuser && raw.orderuser !== "0" ? raw.orderuser : undefined,
     createdAt: raw.invdate || new Date().toISOString(),
     updatedAt: raw.invdate || new Date().toISOString(),
-  } as Order;
+  };
 }
 
 let _realOrdersCache: Order[] | null = null;
 let _realOrdersFetchedAt = 0;
 const CACHE_TTL = 5 * 60 * 1000;
 
+function getProxyBaseUrl(): string {
+  if (Platform.OS === "web" && typeof window !== "undefined") {
+    const origin = window.location.origin;
+    return origin.includes(":8081") ? origin.replace(":8081", ":5000") : origin;
+  }
+  return getApiUrl().replace(/\/$/, "");
+}
+
 async function fetchRealOrders(employeeId: string): Promise<Order[]> {
   const now = Date.now();
   if (_realOrdersCache && now - _realOrdersFetchedAt < CACHE_TTL) {
     return _realOrdersCache;
   }
-
-  let url: string;
-  if (Platform.OS === "web" && typeof window !== "undefined") {
-    const currentOrigin = window.location.origin;
-    const apiOrigin = currentOrigin.includes(":8081")
-      ? currentOrigin.replace(":8081", ":5000")
-      : currentOrigin;
-    url = `${apiOrigin}/api/tcl/orders?employeeid=${employeeId}`;
-  } else {
-    const baseUrl = getApiUrl();
-    url = `${baseUrl}api/tcl/orders?employeeid=${employeeId}`;
-  }
-
+  const base = getProxyBaseUrl();
+  const url = `${base}/api/tcl/orders?employeeid=${employeeId}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   const raw: RawOrder[] = await res.json();
@@ -80,7 +98,31 @@ async function fetchRealOrders(employeeId: string): Promise<Order[]> {
   return orders;
 }
 
-export type OrderStatus = "pending" | "processing" | "dispatched" | "delivered" | "cancelled";
+async function fetchOrderItems(orderId: string): Promise<OrderItem[]> {
+  try {
+    const base = getProxyBaseUrl();
+    const url = `${base}/api/tcl/order-detail?orderid=${orderId}`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const raw: RawOrderItem[] = await res.json();
+    if (!Array.isArray(raw) || raw.length === 0) return [];
+    return raw.map((item, idx) => ({
+      id: item.id || String(idx),
+      productId: item.item_code,
+      productName: item.item_name || item.item_code,
+      sku: item.item_code,
+      quantity: parseFloat(item.qty) || 0,
+      unitPrice: parseFloat(item.price) || 0,
+      discountPct: parseFloat(item.disc_perc) || 0,
+      discount: 0,
+      total: parseFloat(item.total) || 0,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export type OrderStatus = "outstanding" | "processing" | "partiallysupplied" | "approved" | "cancelled";
 export type PaymentStatus = "paid" | "unpaid" | "partial";
 
 export interface User {
@@ -121,6 +163,7 @@ export interface OrderItem {
   sku: string;
   quantity: number;
   unitPrice: number;
+  discountPct?: number;
   discount: number;
   total: number;
 }
@@ -130,14 +173,20 @@ export interface Order {
   orderNumber: string;
   partyId: string;
   partyName: string;
+  packageId?: string;
   status: OrderStatus;
   items: OrderItem[];
+  grossAmount: number;
+  discountAmount: number;
+  netAmount: number;
   subtotal: number;
   discount: number;
   tax: number;
   total: number;
   notes?: string;
   deliveryPoint?: string;
+  deliveryParty?: string;
+  orderUser?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -257,132 +306,69 @@ const MOCK_PARTIES: Party[] = [
         accountNumber: "9876543210",
         iban: "PK30MUCB1234567890",
       },
-      {
-        id: "ba3",
-        bankName: "Meezan Bank",
-        accountTitle: "Mega Mart Pvt Ltd",
-        accountNumber: "1111222233334444",
-      },
     ],
     createdAt: "2025-02-01T10:00:00Z",
-  },
-  {
-    id: "p4",
-    name: "City Wholesale",
-    phone: "03001234568",
-    address: "Warehouse 8, Kot Lakhpat",
-    city: "Lahore",
-    area: "Kot Lakhpat",
-    balance: 0,
-    creditLimit: 150000,
-    bankAccounts: [],
-    createdAt: "2025-02-10T10:00:00Z",
-  },
-  {
-    id: "p5",
-    name: "Rehman Brothers",
-    phone: "03131234567",
-    address: "Shop 3, Model Town",
-    city: "Lahore",
-    area: "Model Town",
-    balance: 22000,
-    creditLimit: 75000,
-    bankAccounts: [
-      {
-        id: "ba4",
-        bankName: "UBL",
-        accountTitle: "Rehman Brothers",
-        accountNumber: "0987654321",
-      },
-    ],
-    createdAt: "2025-02-15T10:00:00Z",
   },
 ];
 
 const MOCK_ORDERS: Order[] = [
   {
     id: "o1",
-    orderNumber: "ORD-2025-001",
+    orderNumber: "1",
     partyId: "p1",
     partyName: "Star Traders",
-    status: "delivered",
+    status: "approved",
     items: [
-      { id: "oi1", productId: "pr1", productName: "TCL LED 32\"", sku: "TCL-LED-32", quantity: 2, unitPrice: 35000, discount: 2000, total: 68000 },
-      { id: "oi2", productId: "pr2", productName: "TCL AC 1.5 Ton", sku: "TCL-AC-1.5", quantity: 1, unitPrice: 85000, discount: 5000, total: 80000 },
+      { id: "oi1", productId: "pr1", productName: "TCL LED 32\"", sku: "2A", quantity: 2, unitPrice: 35000, discountPct: 10, discount: 7000, total: 63000 },
     ],
-    subtotal: 148000,
+    grossAmount: 70000,
+    discountAmount: 7000,
+    netAmount: 63000,
+    subtotal: 70000,
     discount: 7000,
     tax: 0,
-    total: 141000,
-    notes: "Urgent delivery required",
+    total: 63000,
+    notes: "Urgent delivery",
+    deliveryPoint: "SP-KARACHI",
+    orderUser: "zeeshanjaved",
     createdAt: "2025-02-20T09:00:00Z",
     updatedAt: "2025-02-22T14:00:00Z",
   },
   {
     id: "o2",
-    orderNumber: "ORD-2025-002",
+    orderNumber: "2",
     partyId: "p2",
     partyName: "Khan General Store",
     status: "processing",
     items: [
-      { id: "oi3", productId: "pr3", productName: "TCL LED 43\"", sku: "TCL-LED-43", quantity: 1, unitPrice: 55000, discount: 3000, total: 52000 },
+      { id: "oi3", productId: "pr3", productName: "TCL LED 43\"", sku: "3B", quantity: 1, unitPrice: 55000, discountPct: 5, discount: 2750, total: 52250 },
     ],
+    grossAmount: 55000,
+    discountAmount: 2750,
+    netAmount: 52250,
     subtotal: 55000,
-    discount: 3000,
+    discount: 2750,
     tax: 0,
-    total: 52000,
+    total: 52250,
     createdAt: "2025-02-23T11:00:00Z",
     updatedAt: "2025-02-23T11:00:00Z",
   },
   {
     id: "o3",
-    orderNumber: "ORD-2025-003",
+    orderNumber: "3",
     partyId: "p3",
     partyName: "Mega Mart",
-    status: "pending",
-    items: [
-      { id: "oi4", productId: "pr4", productName: "TCL Smart TV 55\"", sku: "TCL-TV-55", quantity: 3, unitPrice: 95000, discount: 0, total: 285000 },
-      { id: "oi5", productId: "pr5", productName: "TCL Washing Machine", sku: "TCL-WM-7KG", quantity: 2, unitPrice: 65000, discount: 5000, total: 125000 },
-    ],
-    subtotal: 410000,
-    discount: 5000,
-    tax: 0,
-    total: 405000,
-    createdAt: "2025-02-24T10:00:00Z",
-    updatedAt: "2025-02-24T10:00:00Z",
-  },
-  {
-    id: "o4",
-    orderNumber: "ORD-2025-004",
-    partyId: "p4",
-    partyName: "City Wholesale",
-    status: "dispatched",
-    items: [
-      { id: "oi6", productId: "pr1", productName: "TCL LED 32\"", sku: "TCL-LED-32", quantity: 5, unitPrice: 35000, discount: 10000, total: 165000 },
-    ],
-    subtotal: 175000,
-    discount: 10000,
-    tax: 0,
-    total: 165000,
-    createdAt: "2025-02-21T08:00:00Z",
-    updatedAt: "2025-02-23T16:00:00Z",
-  },
-  {
-    id: "o5",
-    orderNumber: "ORD-2025-005",
-    partyId: "p5",
-    partyName: "Rehman Brothers",
-    status: "cancelled",
-    items: [
-      { id: "oi7", productId: "pr2", productName: "TCL AC 1.5 Ton", sku: "TCL-AC-1.5", quantity: 1, unitPrice: 85000, discount: 0, total: 85000 },
-    ],
-    subtotal: 85000,
+    status: "outstanding",
+    items: [],
+    grossAmount: 0,
+    discountAmount: 0,
+    netAmount: 0,
+    subtotal: 0,
     discount: 0,
     tax: 0,
-    total: 85000,
-    notes: "Customer changed mind",
-    createdAt: "2025-02-18T15:00:00Z",
-    updatedAt: "2025-02-19T09:00:00Z",
+    total: 0,
+    createdAt: "2025-02-24T10:00:00Z",
+    updatedAt: "2025-02-24T10:00:00Z",
   },
 ];
 
@@ -395,7 +381,7 @@ const MOCK_RECEIPTS: Receipt[] = [
     amount: 45000,
     paymentMode: "transfer",
     reference: "TRF-2345",
-    notes: "Partial payment for ORD-2025-001",
+    notes: "Partial payment",
     createdAt: "2025-02-22T12:00:00Z",
   },
   {
@@ -407,15 +393,6 @@ const MOCK_RECEIPTS: Receipt[] = [
     paymentMode: "cheque",
     reference: "CHQ-12345",
     createdAt: "2025-02-23T14:00:00Z",
-  },
-  {
-    id: "r3",
-    receiptNumber: "RCP-2025-003",
-    partyId: "p2",
-    partyName: "Khan General Store",
-    amount: 12500,
-    paymentMode: "cash",
-    createdAt: "2025-02-24T16:00:00Z",
   },
 ];
 
@@ -429,41 +406,16 @@ const MOCK_DEPOSITS: DepositEntry[] = [
     depositDate: "2025-02-22",
     createdAt: "2025-02-22T17:00:00Z",
   },
-  {
-    id: "d2",
-    depositNumber: "DEP-2025-002",
-    bankName: "MCB",
-    amount: 112500,
-    reference: "MCB-DEP-9012",
-    depositDate: "2025-02-23",
-    createdAt: "2025-02-23T18:00:00Z",
-  },
 ];
 
 const MOCK_LEDGER: LedgerEntry[] = [
-  { id: "l1", date: "2025-02-20", description: "Order ORD-2025-001", type: "debit", amount: 141000, balance: 141000, reference: "ORD-2025-001", partyId: "p1", partyName: "Star Traders" },
-  { id: "l2", date: "2025-02-22", description: "Receipt RCP-2025-001", type: "credit", amount: 45000, balance: 96000, reference: "RCP-2025-001", partyId: "p1", partyName: "Star Traders" },
-  { id: "l3", date: "2025-02-23", description: "Order ORD-2025-002", type: "debit", amount: 52000, balance: 52000, reference: "ORD-2025-002", partyId: "p2", partyName: "Khan General Store" },
-  { id: "l4", date: "2025-02-24", description: "Receipt RCP-2025-003", type: "credit", amount: 12500, balance: 39500, reference: "RCP-2025-003", partyId: "p2", partyName: "Khan General Store" },
-  { id: "l5", date: "2025-02-24", description: "Order ORD-2025-003", type: "debit", amount: 405000, balance: 405000, reference: "ORD-2025-003", partyId: "p3", partyName: "Mega Mart" },
-  { id: "l6", date: "2025-02-23", description: "Receipt RCP-2025-002", type: "credit", amount: 100000, balance: 305000, reference: "RCP-2025-002", partyId: "p3", partyName: "Mega Mart" },
+  { id: "l1", date: "2025-02-20", description: "Order #1", type: "debit", amount: 63000, balance: 63000, reference: "1", partyId: "p1", partyName: "Star Traders" },
+  { id: "l2", date: "2025-02-22", description: "Receipt RCP-2025-001", type: "credit", amount: 45000, balance: 18000, reference: "RCP-2025-001", partyId: "p1", partyName: "Star Traders" },
 ];
 
 const MOCK_ATTENDANCE: AttendanceRecord[] = [
   { id: "a1", date: "2025-02-24", checkInTime: "09:05 AM", latitude: 31.5204, longitude: 74.3587, address: "Gulberg III, Lahore", status: "present" },
   { id: "a2", date: "2025-02-23", checkInTime: "08:55 AM", latitude: 31.5204, longitude: 74.3587, address: "Gulberg III, Lahore", status: "present" },
-  { id: "a3", date: "2025-02-22", checkInTime: "09:10 AM", latitude: 31.5204, longitude: 74.3587, address: "DHA Phase 5, Lahore", status: "present" },
-];
-
-const MOCK_PRODUCTS = [
-  { id: "pr1", name: "TCL LED 32\"", sku: "TCL-LED-32", price: 35000, category: "Television" },
-  { id: "pr2", name: "TCL AC 1.5 Ton", sku: "TCL-AC-1.5", price: 85000, category: "Air Conditioner" },
-  { id: "pr3", name: "TCL LED 43\"", sku: "TCL-LED-43", price: 55000, category: "Television" },
-  { id: "pr4", name: "TCL Smart TV 55\"", sku: "TCL-TV-55", price: 95000, category: "Television" },
-  { id: "pr5", name: "TCL Washing Machine", sku: "TCL-WM-7KG", price: 65000, category: "Appliance" },
-  { id: "pr6", name: "TCL Refrigerator", sku: "TCL-RF-14CF", price: 75000, category: "Appliance" },
-  { id: "pr7", name: "TCL LED 65\"", sku: "TCL-TV-65", price: 145000, category: "Television" },
-  { id: "pr8", name: "TCL AC 2 Ton", sku: "TCL-AC-2", price: 110000, category: "Air Conditioner" },
 ];
 
 export const MockAPI = {
@@ -498,7 +450,20 @@ export const MockAPI = {
         const orders = await fetchRealOrders(employeeId);
         const order = orders.find((o) => o.id === id);
         if (!order) throw new Error("Order not found");
-        return { ...order };
+        const items = await fetchOrderItems(id);
+        const gross = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
+        const disc = items.reduce((s, i) => s + (i.unitPrice * i.quantity * (i.discountPct || 0)) / 100, 0);
+        const net = items.reduce((s, i) => s + i.total, 0);
+        return {
+          ...order,
+          items,
+          grossAmount: gross,
+          discountAmount: disc,
+          netAmount: net,
+          subtotal: gross,
+          discount: disc,
+          total: net,
+        };
       } catch (e: any) {
         if (e.message === "Order not found") throw e;
         console.warn("Real API failed, falling back to mock:", e);
@@ -513,7 +478,7 @@ export const MockAPI = {
       const newOrder: Order = {
         ...data,
         id: `o${Date.now()}`,
-        orderNumber: `ORD-2025-${String(MOCK_ORDERS.length + 1).padStart(3, "0")}`,
+        orderNumber: String(MOCK_ORDERS.length + 1),
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -522,24 +487,15 @@ export const MockAPI = {
       return newOrder;
     },
 
-    async update(id: string, data: Partial<Order>): Promise<Order> {
-      await delay(600);
-      const idx = MOCK_ORDERS.findIndex((o) => o.id === id);
-      if (idx === -1) throw new Error("Order not found");
-      MOCK_ORDERS[idx] = { ...MOCK_ORDERS[idx], ...data, updatedAt: new Date().toISOString() };
-      _realOrdersCache = null;
-      return MOCK_ORDERS[idx];
-    },
-
-    async getCount(employeeId = "1013"): Promise<{ today: number; total: number; pending: number }> {
+    async getCount(employeeId = "1013"): Promise<{ today: number; total: number; outstanding: number }> {
       try {
         const orders = await fetchRealOrders(employeeId);
         const today = new Date().toISOString().split("T")[0];
         const todayCount = orders.filter((o) => o.createdAt.startsWith(today)).length;
-        const pendingCount = orders.filter((o) => o.status === "pending").length;
-        return { today: todayCount, total: orders.length, pending: pendingCount };
+        const outstandingCount = orders.filter((o) => o.status === "outstanding").length;
+        return { today: todayCount, total: orders.length, outstanding: outstandingCount };
       } catch {
-        return { today: 3, total: MOCK_ORDERS.length, pending: MOCK_ORDERS.filter((o) => o.status === "pending").length };
+        return { today: 1, total: MOCK_ORDERS.length, outstanding: MOCK_ORDERS.filter((o) => o.status === "outstanding").length };
       }
     },
 
@@ -660,13 +616,6 @@ export const MockAPI = {
     },
   },
 
-  products: {
-    async getAll() {
-      await delay(300);
-      return [...MOCK_PRODUCTS];
-    },
-  },
-
   database: {
     async sync(): Promise<{ success: boolean; message: string; syncedAt: string }> {
       await delay(2000);
@@ -680,5 +629,12 @@ export const formatCurrency = (amount: number) => {
 };
 
 export const formatDate = (dateStr: string) => {
-  return new Date(dateStr).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "numeric" });
+  if (!dateStr) return "";
+  const d = new Date(dateStr);
+  return d.toISOString().split("T")[0];
+};
+
+export const formatDateTime = (dateStr: string) => {
+  if (!dateStr) return "";
+  return dateStr.replace("T", " ").substring(0, 19);
 };
