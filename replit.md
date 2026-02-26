@@ -34,8 +34,8 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 - `lib/masterDataStorage.ts` - AsyncStorage with chunking for large datasets (500 items/chunk)
 - `context/MasterDataContext.tsx` - Master data state, sync triggers, readiness tracking
 - `components/SyncDialog.tsx` - 9-step sync progress dialog with visual indicators
-- `lib/mockApi.ts` - Real orders API with party name resolution from master data, mock fallback
-- `server/routes.ts` - Express proxy for TCL APIs (CORS bypass for web) + upload order POST proxy
+- `lib/mockApi.ts` - Real orders API with party/package/store name resolution from master data, mock fallback
+- `server/routes.ts` - Express proxy for TCL APIs (CORS bypass for web) + upload order POST proxy + order processing
 - `context/AuthContext.tsx` - Auth state management
 - `components/OTPModal.tsx` - OTP verification popup
 
@@ -79,7 +79,9 @@ Large datasets (parties, storeReorder, items, packageDetails, stockUpdate) use c
 - Orders: GET `/api/tcl/orders?employeeid=1013` → proxies to TCL API
 - Order Detail/Items: GET `/api/tcl/order-detail?orderid=XXX` → tries multiple endpoints
 - Upload Order: POST `/api/tcl/upload-order` → proxies formdata to TCL API
+- Order Processing: GET `/api/tcl/order-processing?userid=X&storeid=X` → order item picking data
 - Master Data: 9 proxy endpoints for web, direct fetch for native
+- Name Resolution: Party names, package names, store names all resolved from master data lookups (10-min TTL cache)
 - employeeId hardcoded as `"1013"` — to be replaced with logged-in user's ID
 - Cache: 5 minutes; pull-to-refresh clears cache
 - Fallback: mock data if API fails

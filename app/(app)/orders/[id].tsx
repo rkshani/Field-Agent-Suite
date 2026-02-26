@@ -9,11 +9,19 @@ import {
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { MockAPI, Order, OrderItem, formatDateTime } from "@/lib/mockApi";
+import { Feather } from "@expo/vector-icons";
+import { MockAPI, Order, OrderItem, OrderStatus, formatDateTime } from "@/lib/mockApi";
 
 const TCL_GREEN = "#0A6B3C";
 const TCL_GREEN_LIGHT = "#E6F4ED";
-const TCL_GREEN_DARK = "#085530";
+
+const STATUS_CONFIG: Record<OrderStatus, { label: string; color: string; bg: string; icon: keyof typeof Feather.glyphMap }> = {
+  outstanding: { label: "Outstanding", color: "#0A6B3C", bg: "#E6F4ED", icon: "clock" },
+  processing: { label: "Processing", color: "#1D4ED8", bg: "#DBEAFE", icon: "loader" },
+  partiallysupplied: { label: "Partial Supply", color: "#7C3AED", bg: "#EDE9FE", icon: "truck" },
+  approved: { label: "Approved", color: "#059669", bg: "#D1FAE5", icon: "check-circle" },
+  cancelled: { label: "Cancelled", color: "#DC2626", bg: "#FEE2E2", icon: "x-circle" },
+};
 
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,8 +34,6 @@ export default function OrderDetailScreen() {
       MockAPI.orders.getById(id).then(setOrder).finally(() => setLoading(false));
     }
   }, [id]);
-
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   if (loading) {
     return (
@@ -49,6 +55,7 @@ export default function OrderDetailScreen() {
   const gross = order.grossAmount || order.subtotal || 0;
   const disc = order.discountAmount || order.discount || 0;
   const net = order.netAmount || order.total || (gross - disc);
+  const statusCfg = STATUS_CONFIG[order.status] || STATUS_CONFIG.outstanding;
 
   return (
     <ScrollView
@@ -63,16 +70,21 @@ export default function OrderDetailScreen() {
         </View>
         <View style={[styles.topBox, { marginLeft: 4 }]}>
           <Text style={styles.topBoxLabel}>ID : {order.id}</Text>
+          <View style={[styles.statusBadge, { backgroundColor: statusCfg.bg }]}>
+            <Feather name={statusCfg.icon} size={11} color={statusCfg.color} />
+            <Text style={[styles.statusBadgeText, { color: statusCfg.color }]}>{statusCfg.label}</Text>
+          </View>
         </View>
       </View>
 
       <View style={styles.infoSection}>
-        <InfoRow label="Party Name" value={order.partyName.startsWith("Party #") ? "" : order.partyName} />
-        <InfoRow label="Package Name" value={order.packageId || ""} />
-        <InfoRow label="Delivery Point" value={order.deliveryPoint || ""} />
-        <InfoRow label="Delivery Party" value={order.deliveryParty || ""} />
-        <InfoRow label="Order Remarks" value={order.notes || ""} />
-        <InfoRow label="Order By" value={order.orderUser || ""} isLast />
+        <InfoRow icon="user" label="Party Name" value={order.partyName.startsWith("Party #") ? order.partyId : order.partyName} />
+        <InfoRow icon="package" label="Package" value={order.packageName || order.packageId || ""} />
+        <InfoRow icon="map-pin" label="Delivery Point" value={order.storeName || order.deliveryPoint || ""} />
+        <InfoRow icon="truck" label="Goods Agency" value={order.goodsAgencyName || ""} />
+        <InfoRow icon="send" label="Delivery Party" value={order.deliveryParty && order.deliveryParty !== "0" ? order.deliveryParty : ""} />
+        <InfoRow icon="file-text" label="Remarks" value={order.notes || ""} />
+        <InfoRow icon="user-check" label="Order By" value={order.orderUser || ""} isLast />
       </View>
 
       <View style={styles.tableSection}>
@@ -113,11 +125,14 @@ export default function OrderDetailScreen() {
   );
 }
 
-function InfoRow({ label, value, isLast }: { label: string; value: string; isLast?: boolean }) {
+function InfoRow({ icon, label, value, isLast }: { icon: keyof typeof Feather.glyphMap; label: string; value: string; isLast?: boolean }) {
   return (
     <View style={[styles.infoRow, !isLast && styles.infoRowBorder]}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value || ""}</Text>
+      <View style={styles.infoLabelRow}>
+        <Feather name={icon} size={13} color={TCL_GREEN} style={{ marginRight: 6 }} />
+        <Text style={styles.infoLabel}>{label}</Text>
+      </View>
+      <Text style={styles.infoValue} numberOfLines={2}>{value || "—"}</Text>
     </View>
   );
 }
@@ -164,6 +179,21 @@ const styles = StyleSheet.create({
     fontFamily: "Poppins_400Regular",
     marginTop: 2,
   },
+  statusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+    marginTop: 6,
+    gap: 4,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: "600",
+    fontFamily: "Poppins_600SemiBold",
+  },
 
   infoSection: {
     backgroundColor: "#fff",
@@ -185,12 +215,16 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E8E8E8",
   },
+  infoLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
   infoLabel: {
     fontSize: 13,
     fontWeight: "700",
     fontFamily: "Poppins_700Bold",
     color: "#222",
-    flex: 1,
   },
   infoValue: {
     fontSize: 13,

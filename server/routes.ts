@@ -223,6 +223,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/tcl/order-processing", async (req, res) => {
+    try {
+      const { userid, storeid } = req.query;
+      if (!userid) return res.status(400).json({ error: "userid required" });
+      if (!storeid) return res.status(400).json({ error: "storeid required" });
+      const url = `https://www.hisaab.org/tclorder_apis/order_web_api_r1.php?team1fetchitemslistdata=1&userid=${userid}&ordersteam=1&storeid=${storeid}`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      const data = await response.json();
+      res.json(data);
+    } catch (e: any) {
+      console.error("TCL order-processing proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   app.post("/api/tcl/upload-order", async (req, res) => {
     try {
       const url = `${TAJ_BASE}?postOrderZ=1`;

@@ -6,11 +6,15 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let _partyLookup: Map<string, string> | null = null;
 let _partyLookupBuiltAt = 0;
-const PARTY_LOOKUP_TTL = 10 * 60 * 1000;
+let _packageLookup: Map<string, string> | null = null;
+let _packageLookupBuiltAt = 0;
+let _storeLookup: Map<string, string> | null = null;
+let _storeLookupBuiltAt = 0;
+const LOOKUP_TTL = 10 * 60 * 1000;
 
 async function getPartyLookup(): Promise<Map<string, string>> {
   const now = Date.now();
-  if (_partyLookup && now - _partyLookupBuiltAt < PARTY_LOOKUP_TTL) {
+  if (_partyLookup && now - _partyLookupBuiltAt < LOOKUP_TTL) {
     return _partyLookup;
   }
   try {
@@ -26,6 +30,58 @@ async function getPartyLookup(): Promise<Map<string, string>> {
     }
   } catch {}
   return new Map();
+}
+
+async function getPackageLookup(): Promise<Map<string, string>> {
+  const now = Date.now();
+  if (_packageLookup && now - _packageLookupBuiltAt < LOOKUP_TTL) {
+    return _packageLookup;
+  }
+  try {
+    const packages = await loadData<any[]>("packages");
+    if (packages && packages.length > 0) {
+      const map = new Map<string, string>();
+      for (const p of packages) {
+        map.set(String(p.package_id), p.package_title || "");
+      }
+      _packageLookup = map;
+      _packageLookupBuiltAt = now;
+      return map;
+    }
+  } catch {}
+  return new Map();
+}
+
+async function getStoreLookup(): Promise<Map<string, string>> {
+  const now = Date.now();
+  if (_storeLookup && now - _storeLookupBuiltAt < LOOKUP_TTL) {
+    return _storeLookup;
+  }
+  try {
+    const stores = await loadData<any[]>("stores");
+    if (stores && stores.length > 0) {
+      const map = new Map<string, string>();
+      for (const s of stores) {
+        map.set(String(s.storeid), s.storename || "");
+        if (s.shortcode) {
+          map.set(s.shortcode, s.storename || "");
+        }
+      }
+      _storeLookup = map;
+      _storeLookupBuiltAt = now;
+      return map;
+    }
+  } catch {}
+  return new Map();
+}
+
+export function invalidateMasterLookups() {
+  _partyLookup = null;
+  _partyLookupBuiltAt = 0;
+  _packageLookup = null;
+  _packageLookupBuiltAt = 0;
+  _storeLookup = null;
+  _storeLookupBuiltAt = 0;
 }
 
 export function invalidatePartyLookup() {
@@ -82,6 +138,11 @@ function mapRawOrder(raw: RawOrder): Order {
     partyId: raw.partyid,
     partyName: raw.partyname && raw.partyname.trim() ? raw.partyname : `Party #${raw.partyid}`,
     packageId: raw.package_id || undefined,
+    packageName: undefined,
+    goodsAgencyId: raw.goodsagency_id || undefined,
+    goodsAgencyName: raw.goodsagency && raw.goodsagency.trim() ? raw.goodsagency : undefined,
+    storeName: undefined,
+    bookingType: raw.booking_type || undefined,
     status: mapRawStatus(raw),
     items: [],
     grossAmount: 0,
@@ -124,13 +185,24 @@ async function fetchRealOrders(employeeId: string): Promise<Order[]> {
   const raw: RawOrder[] = await res.json();
   const orders = raw.map(mapRawOrder);
 
-  const partyLookup = await getPartyLookup();
-  if (partyLookup.size > 0) {
-    for (const order of orders) {
-      if (order.partyName.startsWith("Party #")) {
-        const realName = partyLookup.get(order.partyId);
-        if (realName) order.partyName = realName;
-      }
+  const [partyLookup, packageLookup, storeLookup] = await Promise.all([
+    getPartyLookup(),
+    getPackageLookup(),
+    getStoreLookup(),
+  ]);
+
+  for (const order of orders) {
+    if (order.partyName.startsWith("Party #") && partyLookup.size > 0) {
+      const realName = partyLookup.get(order.partyId);
+      if (realName) order.partyName = realName;
+    }
+    if (order.packageId && packageLookup.size > 0) {
+      const pkgName = packageLookup.get(order.packageId);
+      if (pkgName) order.packageName = pkgName;
+    }
+    if (order.deliveryPoint && storeLookup.size > 0) {
+      const stName = storeLookup.get(order.deliveryPoint);
+      if (stName) order.storeName = stName;
     }
   }
 
@@ -215,6 +287,11 @@ export interface Order {
   partyId: string;
   partyName: string;
   packageId?: string;
+  packageName?: string;
+  goodsAgencyId?: string;
+  goodsAgencyName?: string;
+  storeName?: string;
+  bookingType?: string;
   status: OrderStatus;
   items: OrderItem[];
   grossAmount: number;
@@ -358,6 +435,9 @@ const MOCK_ORDERS: Order[] = [
     orderNumber: "1",
     partyId: "p1",
     partyName: "Star Traders",
+    packageName: "12% Package",
+    goodsAgencyName: "NEW AFGHAN CARGO",
+    storeName: "SP-Karachi",
     status: "approved",
     items: [
       { id: "oi1", productId: "pr1", productName: "TCL LED 32\"", sku: "2A", quantity: 2, unitPrice: 35000, discountPct: 10, discount: 7000, total: 63000 },
@@ -543,6 +623,7 @@ export const MockAPI = {
     invalidateCache() {
       _realOrdersCache = null;
       _realOrdersFetchedAt = 0;
+      invalidateMasterLookups();
     },
   },
 
