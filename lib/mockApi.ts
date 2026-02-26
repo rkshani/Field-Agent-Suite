@@ -1,7 +1,37 @@
 import { Platform } from "react-native";
 import { getApiUrl } from "./query-client";
+import { loadData } from "./masterDataStorage";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+let _partyLookup: Map<string, string> | null = null;
+let _partyLookupBuiltAt = 0;
+const PARTY_LOOKUP_TTL = 10 * 60 * 1000;
+
+async function getPartyLookup(): Promise<Map<string, string>> {
+  const now = Date.now();
+  if (_partyLookup && now - _partyLookupBuiltAt < PARTY_LOOKUP_TTL) {
+    return _partyLookup;
+  }
+  try {
+    const parties = await loadData<any[]>("parties");
+    if (parties && parties.length > 0) {
+      const map = new Map<string, string>();
+      for (const p of parties) {
+        map.set(String(p.id), p.name || p.partyname || "");
+      }
+      _partyLookup = map;
+      _partyLookupBuiltAt = now;
+      return map;
+    }
+  } catch {}
+  return new Map();
+}
+
+export function invalidatePartyLookup() {
+  _partyLookup = null;
+  _partyLookupBuiltAt = 0;
+}
 
 interface RawOrder {
   id: string;
@@ -93,6 +123,17 @@ async function fetchRealOrders(employeeId: string): Promise<Order[]> {
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   const raw: RawOrder[] = await res.json();
   const orders = raw.map(mapRawOrder);
+
+  const partyLookup = await getPartyLookup();
+  if (partyLookup.size > 0) {
+    for (const order of orders) {
+      if (order.partyName.startsWith("Party #")) {
+        const realName = partyLookup.get(order.partyId);
+        if (realName) order.partyName = realName;
+      }
+    }
+  }
+
   _realOrdersCache = orders;
   _realOrdersFetchedAt = now;
   return orders;

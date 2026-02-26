@@ -56,13 +56,30 @@ async function fetchData(step: typeof SYNC_STEPS[number], userId?: string): Prom
       return [];
     }
 
-    const data = await response.json();
+    const text = await response.text();
+    if (!text || text.trim() === "" || text.trim() === "null") {
+      console.error(`Empty response for ${step.key}`);
+      return [];
+    }
+
+    let data: any;
+    try {
+      data = JSON.parse(text);
+    } catch (parseError: any) {
+      console.error(`JSON parse error for ${step.key}:`, parseError.message, `(response length: ${text.length})`);
+      return [];
+    }
+
+    if (data && data.status === "success" && data.data && Array.isArray(data.data)) {
+      return data.data;
+    }
     if (data && data.data && Array.isArray(data.data)) {
       return data.data;
     }
     if (Array.isArray(data)) {
       return data;
     }
+    console.warn(`Unexpected data format for ${step.key}:`, typeof data);
     return [];
   } catch (error: any) {
     console.error(`Fetch error for ${step.key}:`, error.message);

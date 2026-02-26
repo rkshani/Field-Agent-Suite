@@ -223,6 +223,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/tcl/upload-order", async (req, res) => {
+    try {
+      const url = `${TAJ_BASE}?postOrderZ=1`;
+      const body = req.body;
+
+      const params = new URLSearchParams();
+      if (body && typeof body === "object") {
+        for (const [key, value] of Object.entries(body)) {
+          if (value !== undefined && value !== null) {
+            params.append(key, String(value));
+          }
+        }
+      }
+
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: params.toString(),
+      });
+
+      const text = await response.text();
+      try {
+        const data = JSON.parse(text);
+        res.json(data);
+      } catch {
+        res.json({ status: "unknown", raw: text });
+      }
+    } catch (e: any) {
+      console.error("TCL upload-order proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

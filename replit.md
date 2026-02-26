@@ -17,7 +17,7 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 - `app/login.tsx` - Login screen with username/password
 - `app/(app)/index.tsx` - Home screen with 4 card buttons (Orders, Party, Payment, Ledger)
 - `app/(app)/orders/index.tsx` - Orders list (tabular TCL green design)
-- `app/(app)/orders/create.tsx` - Create new order with party & product picker
+- `app/(app)/orders/create.tsx` - Create new order (real master data: stores, parties, packages, goods agency, items)
 - `app/(app)/orders/[id].tsx` - Order detail (TCL green style, items table, financial summary)
 - `app/(app)/parties/index.tsx` - Parties list
 - `app/(app)/parties/add.tsx` - Add new party form
@@ -30,14 +30,23 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 - `app/(app)/attendance.tsx` - GPS remote attendance
 
 ### Key Files
-- `lib/masterDataApi.ts` - Master data sync (9 APIs), direct fetch on native, proxy on web
+- `lib/masterDataApi.ts` - Master data sync (9 APIs), uses text() + JSON.parse() for large responses
 - `lib/masterDataStorage.ts` - AsyncStorage with chunking for large datasets (500 items/chunk)
 - `context/MasterDataContext.tsx` - Master data state, sync triggers, readiness tracking
 - `components/SyncDialog.tsx` - 9-step sync progress dialog with visual indicators
-- `lib/mockApi.ts` - Mock API + real orders API with cache, proxy, and fallback
-- `server/routes.ts` - Express proxy for TCL APIs (CORS bypass for web)
+- `lib/mockApi.ts` - Real orders API with party name resolution from master data, mock fallback
+- `server/routes.ts` - Express proxy for TCL APIs (CORS bypass for web) + upload order POST proxy
 - `context/AuthContext.tsx` - Auth state management
 - `components/OTPModal.tsx` - OTP verification popup
+
+### Order APIs (from Postman collection)
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `order_web_api_z.php?get_my_orders=1&employeeid=X` | Orders list |
+| GET | `order_web_api_z.php?get_order_items=1&orderid=X` | Order items/detail |
+| POST | `taj_api.php?postOrderZ=1` | Upload/create order (formdata) |
+| GET | `order_web_api_z.php?get_goodsagency=1` | Goods agency list |
+| GET | `order_web_api_r1.php?team1fetchitemslistdata=1` | Order processing data |
 
 ### Master Data APIs (9 endpoints)
 | Key | Source | Records | Size |
@@ -54,6 +63,13 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 
 Large datasets (parties, storeReorder, items, packageDetails, stockUpdate) use chunked storage (500 items/chunk).
 
+## Create Order Screen
+- Loads all master data from local storage (stores, parties, packages, goods agency, items)
+- Form: Store/Visit, Party (searchable), Package, Goods Agency, Remarks
+- Items: Add from master data items list, quantity +/-, price auto-filled from package pricing
+- Submit: POST to `taj_api.php?postOrderZ=1` with formdata (native direct, web via proxy)
+- Party name resolution: Looks up party names from synced master data when API returns null
+
 ## Demo Credentials
 - Username: `ahmed` or `ali`
 - Password: `password123`
@@ -62,6 +78,7 @@ Large datasets (parties, storeReorder, items, packageDetails, stockUpdate) use c
 ## Real API Integration
 - Orders: GET `/api/tcl/orders?employeeid=1013` → proxies to TCL API
 - Order Detail/Items: GET `/api/tcl/order-detail?orderid=XXX` → tries multiple endpoints
+- Upload Order: POST `/api/tcl/upload-order` → proxies formdata to TCL API
 - Master Data: 9 proxy endpoints for web, direct fetch for native
 - employeeId hardcoded as `"1013"` — to be replaced with logged-in user's ID
 - Cache: 5 minutes; pull-to-refresh clears cache
@@ -72,6 +89,7 @@ Large datasets (parties, storeReorder, items, packageDetails, stockUpdate) use c
 - Home: 4 card buttons (2x2 grid) with TCL green borders and icons
 - Orders List: Tabular layout (ID | DATE | PARTY | STATUS)
 - Order Detail: Two green header boxes, info rows, items table, financial summary
+- Create Order: Card-based form, searchable modals, items table, summary section
 - Sync Dialog: Full-screen modal with 9-step progress, checkmarks, spinners
 
 ## Navigation

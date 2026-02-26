@@ -83,5 +83,5 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "NODE_OPTIONS='--max-old-space-size=384' npm run expo:dev"
+args = "NODE_OPTIONS='--max-old-space-size=768' npm run expo:dev"
 waitForPort = 8081
