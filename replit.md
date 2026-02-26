@@ -5,16 +5,18 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 
 ## Architecture
 - **Frontend**: Expo Router (file-based routing), React Native
-- **Backend**: Express.js on port 5000 (serves API + landing page)
+- **Backend**: Express.js on port 5000 (serves API proxy + landing page)
 - **Frontend Port**: 8081 (Expo dev server)
-- **State Management**: React Context (Auth), React Query (server state), AsyncStorage
-- **Real Orders API**: Fetches from `https://www.hisaab.org/tclorder_apis/order_web_api_z.php` via backend proxy
+- **State Management**: React Context (Auth, MasterData), React Query (server state), AsyncStorage
+- **Master Data**: 9 TCL APIs synced once per day, stored locally with chunked AsyncStorage
+- **API Strategy**: Native (Expo Go) fetches directly from upstream APIs; Web preview uses backend proxy
 
 ## App Structure
 
 ### Screens
 - `app/login.tsx` - Login screen with username/password
-- `app/(app)/index.tsx` - Home = Orders list (tabular TCL green design, NO dashboard)
+- `app/(app)/index.tsx` - Home screen with 4 card buttons (Orders, Party, Payment, Ledger)
+- `app/(app)/orders/index.tsx` - Orders list (tabular TCL green design)
 - `app/(app)/orders/create.tsx` - Create new order with party & product picker
 - `app/(app)/orders/[id].tsx` - Order detail (TCL green style, items table, financial summary)
 - `app/(app)/parties/index.tsx` - Parties list
@@ -28,11 +30,29 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 - `app/(app)/attendance.tsx` - GPS remote attendance
 
 ### Key Files
+- `lib/masterDataApi.ts` - Master data sync (9 APIs), direct fetch on native, proxy on web
+- `lib/masterDataStorage.ts` - AsyncStorage with chunking for large datasets (500 items/chunk)
+- `context/MasterDataContext.tsx` - Master data state, sync triggers, readiness tracking
+- `components/SyncDialog.tsx` - 9-step sync progress dialog with visual indicators
 - `lib/mockApi.ts` - Mock API + real orders API with cache, proxy, and fallback
-- `server/routes.ts` - Express proxy for TCL orders API (CORS bypass) + order detail
+- `server/routes.ts` - Express proxy for TCL APIs (CORS bypass for web)
 - `context/AuthContext.tsx` - Auth state management
 - `components/OTPModal.tsx` - OTP verification popup
-- `components/ui/StatusBadge.tsx` - Status badge with TCL-specific labels
+
+### Master Data APIs (9 endpoints)
+| Key | Source | Records | Size |
+|-----|--------|---------|------|
+| packageDetails | taj_api.php?getPackageDetails=1 | 3,040 | ~1.4MB |
+| packageDetails2 | taj_api.php?getPackageDetails2=1 | 598 | ~720KB |
+| packages | taj_api.php?getPackages=1 | 31 | ~35KB |
+| stores | taj_api.php?getStore=1 | 17 | ~15KB |
+| goodsAgency | order_web_api_z.php?get_goodsagency=1 | 307 | ~67KB |
+| parties | taj_api.php?getParty=1 | 21,015 | ~6.9MB |
+| items | taj_api.php?getItems=1 | 5,553 | ~1.6MB |
+| storeReorder | taj_api.php?getitemstorereorder=1 | 58,248 | ~7.9MB |
+| stockUpdate | taj_api.php?getstockupdate2=1 | 19,791 | ~1.4MB |
+
+Large datasets (parties, storeReorder, items, packageDetails, stockUpdate) use chunked storage (500 items/chunk).
 
 ## Demo Credentials
 - Username: `ahmed` or `ali`
@@ -42,38 +62,22 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 ## Real API Integration
 - Orders: GET `/api/tcl/orders?employeeid=1013` → proxies to TCL API
 - Order Detail/Items: GET `/api/tcl/order-detail?orderid=XXX` → tries multiple endpoints
+- Master Data: 9 proxy endpoints for web, direct fetch for native
 - employeeId hardcoded as `"1013"` — to be replaced with logged-in user's ID
 - Cache: 5 minutes; pull-to-refresh clears cache
 - Fallback: mock data if API fails
 
-## Order Status Mapping (from API fields)
-- `booking_status = "1"` + no other flags → **Outstanding**
-- `approveddate != null` → **Approved**
-- `partiallysupplied = "1"` → **Partial Supply**
-- `localworkingstarted = "1"` → **Processing**
-- `status = "0"` or `booking_status = "0"` → **Cancelled**
-
-## Order Fields Mapped
-- `id` → order ID (shown as-is)
-- `invdate` → date/time
-- `partyname` → party name (fallback: "Party #partyid")
-- `package_id` → packageId
-- `deliverypoint` → deliveryPoint
-- `delivery_party` → deliveryParty
-- `orderuser` → orderUser (shown as "Order By")
-- `remarks` → notes
-
-## UI Design (TCL Green Style)
-- Colors: TCL Green `#0A6B3C`, Light Green `#E6F4ED`
+## UI Design
+- Colors: Primary `#0A1628`, TCL Green `#0A6B3C`, Accent `#10B981`
+- Home: 4 card buttons (2x2 grid) with TCL green borders and icons
 - Orders List: Tabular layout (ID | DATE | PARTY | STATUS)
 - Order Detail: Two green header boxes, info rows, items table, financial summary
-- Header: Dark green background with white text
+- Sync Dialog: Full-screen modal with 9-step progress, checkmarks, spinners
 
 ## Navigation
 - Stack navigation with custom slide-in drawer menu
-- index screen: `headerShown: false` (custom TCL green header)
-- orders/[id]: TCL green header (#0A6B3C)
-- Drawer items: My Orders, Parties, Payments, Ledger, Attendance, Sync, Logout
+- Home screen: `headerShown: false` (custom TCL green header)
+- Drawer items: My Orders, Parties, Payments, Ledger, Attendance, Update Database, Logout
 
 ## Dependencies
 - expo, expo-router, expo-location (GPS)

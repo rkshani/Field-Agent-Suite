@@ -1,0 +1,86 @@
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { syncAllData, SyncProgress } from "@/lib/masterDataApi";
+import { isSyncNeeded, loadData, getLastSyncDate, clearAllData } from "@/lib/masterDataStorage";
+
+interface MasterDataState {
+  isReady: boolean;
+  isSyncing: boolean;
+  syncProgress: SyncProgress | null;
+  lastSynced: string | null;
+  syncAll: () => Promise<void>;
+}
+
+const MasterDataContext = createContext<MasterDataState>({
+  isReady: false,
+  isSyncing: false,
+  syncProgress: null,
+  lastSynced: null,
+  syncAll: async () => {},
+});
+
+const USER_ID = "1013";
+
+export function MasterDataProvider({ children }: { children: React.ReactNode }) {
+  const [isReady, setIsReady] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<SyncProgress | null>(null);
+  const [lastSynced, setLastSynced] = useState<string | null>(null);
+  const initRef = useRef(false);
+
+  const syncAll = useCallback(async () => {
+    setIsSyncing(true);
+    setSyncProgress({ step: 0, total: 9, label: "Preparing..." });
+
+    try {
+      const result = await syncAllData(USER_ID, (progress) => {
+        setSyncProgress(progress);
+      });
+
+      if (result.errors.length > 0) {
+        console.warn("Sync completed with errors:", result.errors);
+      }
+
+      const syncDate = await getLastSyncDate();
+      setLastSynced(syncDate);
+    } catch (error) {
+      console.error("Sync failed:", error);
+    } finally {
+      setIsSyncing(false);
+      setSyncProgress(null);
+      setIsReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (initRef.current) return;
+    initRef.current = true;
+
+    (async () => {
+      try {
+        const needsSync = await isSyncNeeded();
+        const syncDate = await getLastSyncDate();
+        setLastSynced(syncDate);
+
+        if (needsSync) {
+          await syncAll();
+        } else {
+          setIsReady(true);
+        }
+      } catch {
+        setIsReady(true);
+      }
+    })();
+  }, [syncAll]);
+
+  return (
+    <MasterDataContext.Provider
+      value={{ isReady, isSyncing, syncProgress, lastSynced, syncAll }}
+    >
+      {children}
+    </MasterDataContext.Provider>
+  );
+}
+
+export function useMasterData() {
+  return useContext(MasterDataContext);
+}

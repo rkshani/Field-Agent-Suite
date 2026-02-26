@@ -8,16 +8,15 @@ import {
   Platform,
   Dimensions,
   Alert,
-  ActivityIndicator,
 } from "react-native";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useAuth } from "@/context/AuthContext";
+import { useMasterData } from "@/context/MasterDataContext";
 import Colors from "@/constants/colors";
 import * as Haptics from "expo-haptics";
 import { OTPModal } from "@/components/OTPModal";
-import { MockAPI } from "@/lib/mockApi";
 
 const { width } = Dimensions.get("window");
 const DRAWER_WIDTH = Math.min(width * 0.80, 320);
@@ -26,9 +25,9 @@ export const DrawerContext = React.createContext({ openDrawer: () => {} });
 
 export default function AppLayout() {
   const { user, logout, showOTP } = useAuth();
+  const { syncAll, isSyncing: syncing } = useMasterData();
   const insets = useSafeAreaInsets();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [syncing, setSyncing] = useState(false);
   const drawerAnim = React.useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const overlayAnim = React.useRef(new Animated.Value(0)).current;
 
@@ -63,14 +62,11 @@ export default function AppLayout() {
 
   const handleSync = async () => {
     closeDrawer();
-    setSyncing(true);
     try {
-      const result = await MockAPI.database.sync();
-      Alert.alert("Sync Complete", result.message);
+      await syncAll();
+      Alert.alert("Sync Complete", "All data has been updated successfully.");
     } catch {
       Alert.alert("Error", "Sync failed. Please try again.");
-    } finally {
-      setSyncing(false);
     }
   };
 
@@ -109,6 +105,10 @@ export default function AppLayout() {
           <Stack.Screen
             name="index"
             options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="orders/index"
+            options={{ title: "My Orders" }}
           />
           <Stack.Screen
             name="orders/create"
@@ -198,7 +198,7 @@ export default function AppLayout() {
           <View style={styles.drawerDivider} />
 
           <View style={styles.drawerNav}>
-            <DrawerItem icon="file-text" label="My Orders" onPress={() => navigateTo("/(app)/")} />
+            <DrawerItem icon="file-text" label="My Orders" onPress={() => navigateTo("/(app)/orders/")} />
             <DrawerItem icon="users" label="Parties" onPress={() => navigateTo("/(app)/parties/index")} />
             <DrawerItem icon="credit-card" label="Payments & Accounts" onPress={() => navigateTo("/(app)/payments/index")} />
             <DrawerItem icon="book-open" label="Ledger" onPress={() => navigateTo("/(app)/ledger/index")} />

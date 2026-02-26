@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "node:http";
 
 const TCL_BASE = "https://www.hisaab.org/tclorder_apis/order_web_api_z.php";
+const TAJ_BASE = "https://www.hisaab.org/tclorder_apis/taj_api.php";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/tcl/orders", async (req, res) => {
@@ -57,6 +58,167 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json([]);
     } catch (e: any) {
       console.error("TCL order-detail proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/package-details", async (req, res) => {
+    try {
+      const { userid } = req.query;
+      if (!userid) return res.status(400).json({ error: "userid required" });
+      const url = `${TAJ_BASE}?getPackageDetails=1&userid=${userid}`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      const data = await response.json();
+      res.json(data);
+    } catch (e: any) {
+      console.error("TCL package-details proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/package-details2", async (req, res) => {
+    try {
+      const { userid } = req.query;
+      if (!userid) return res.status(400).json({ error: "userid required" });
+      const url = `${TAJ_BASE}?getPackageDetails2=1&userid=${userid}`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      const data = await response.json();
+      res.json(data);
+    } catch (e: any) {
+      console.error("TCL package-details2 proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/packages", async (req, res) => {
+    try {
+      const { userid } = req.query;
+      if (!userid) return res.status(400).json({ error: "userid required" });
+      const url = `${TAJ_BASE}?getPackages=1&userid=${userid}`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      const data = await response.json();
+      res.json(data);
+    } catch (e: any) {
+      console.error("TCL packages proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/stores", async (_req, res) => {
+    try {
+      const url = `${TAJ_BASE}?getStore=1`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      const data = await response.json();
+      res.json(data);
+    } catch (e: any) {
+      console.error("TCL stores proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/goods-agency", async (_req, res) => {
+    try {
+      const url = `${TCL_BASE}?get_goodsagency=1`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      const data = await response.json();
+      res.json(data);
+    } catch (e: any) {
+      console.error("TCL goods-agency proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/parties", async (req, res) => {
+    try {
+      const { userid } = req.query;
+      if (!userid) return res.status(400).json({ error: "userid required" });
+      const url = `${TAJ_BASE}?getParty=1&userid=${userid}`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      res.setHeader("Content-Type", "application/json");
+      if (response.body) {
+        const reader = response.body.getReader();
+        const pump = async () => {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            res.write(value);
+          }
+          res.end();
+        };
+        await pump();
+      } else {
+        const data = await response.text();
+        res.send(data);
+      }
+    } catch (e: any) {
+      console.error("TCL parties proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/items", async (req, res) => {
+    try {
+      const { userid } = req.query;
+      if (!userid) return res.status(400).json({ error: "userid required" });
+      const url = `${TAJ_BASE}?getItems=1&userid=${userid}`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      const data = await response.json();
+      res.json(data);
+    } catch (e: any) {
+      console.error("TCL items proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/store-reorder", async (_req, res) => {
+    try {
+      const url = `${TAJ_BASE}?getitemstorereorder=1`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      res.setHeader("Content-Type", "application/json");
+      if (response.body) {
+        const reader = response.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          res.write(value);
+        }
+        res.end();
+      } else {
+        res.send(await response.text());
+      }
+    } catch (e: any) {
+      console.error("TCL store-reorder proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/stock-update", async (_req, res) => {
+    try {
+      const url = `${TAJ_BASE}?getstockupdate2=1`;
+      const response = await fetch(url);
+      if (!response.ok) return res.status(response.status).json({ error: "Upstream API error" });
+      res.setHeader("Content-Type", "application/json");
+      if (response.body) {
+        const reader = response.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          res.write(value);
+        }
+        res.end();
+      } else {
+        res.send(await response.text());
+      }
+    } catch (e: any) {
+      console.error("TCL stock-update proxy error:", e.message);
       res.status(500).json({ error: e.message });
     }
   });

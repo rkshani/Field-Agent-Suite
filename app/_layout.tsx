@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { queryClient } from "@/lib/query-client";
 import { AuthProvider } from "@/context/AuthContext";
+import { MasterDataProvider } from "@/context/MasterDataContext";
 import {
   useFonts,
   Poppins_400Regular,
@@ -49,7 +50,9 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <AuthProvider>
-              <RootLayoutNav />
+              <MasterDataProvider>
+                <RootLayoutNav />
+              </MasterDataProvider>
             </AuthProvider>
           </GestureHandlerRootView>
         </SafeAreaProvider>
