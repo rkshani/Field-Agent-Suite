@@ -1,0 +1,288 @@
+{
+  "info": {
+    "_postman_id": "4243b80b-39d7-4a7d-85b7-bb28fa05da52",
+    "name": "Order",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "52620269",
+    "_collection_link": "https://go.postman.co/collection/31381429-4243b80b-39d7-4a7d-85b7-bb28fa05da52?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "getGoodsAgency",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://www.hisaab.org/tclorder_apis/order_web_api_z.php?get_goodsagency=1",
+          "protocol": "https",
+          "host": [
+            "www",
+            "hisaab",
+            "org"
+          ],
+          "path": [
+            "tclorder_apis",
+            "order_web_api_z.php"
+          ],
+          "query": [
+            {
+              "key": "get_goodsagency",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "getGoodsAgency Copy",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://www.hisaab.org/tclorder_apis/order_web_api_z.php?get_goodsagency=1",
+          "protocol": "https",
+          "host": [
+            "www",
+            "hisaab",
+            "org"
+          ],
+          "path": [
+            "tclorder_apis",
+            "order_web_api_z.php"
+          ],
+          "query": [
+            {
+              "key": "get_goodsagency",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "UploadOrder",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": []
+        },
+        "url": {
+          "raw": "https://www.hisaab.org/tclorder_apis/taj_api.php?postOrderZ=1",
+          "protocol": "https",
+          "host": [
+            "www",
+            "hisaab",
+            "org"
+          ],
+          "path": [
+            "tclorder_apis",
+            "taj_api.php"
+          ],
+          "query": [
+            {
+              "key": "postOrderZ",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "UploadOrder Copy",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": []
+        },
+        "url": {
+          "raw": "https://www.hisaab.org/tclcrm_api/taj_api.php?postOrderZ=1",
+          "protocol": "https",
+          "host": [
+            "www",
+            "hisaab",
+            "org"
+          ],
+          "path": [
+            "tclcrm_api",
+            "taj_api.php"
+          ],
+          "query": [
+            {
+              "key": "postOrderZ",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "category a",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://www.hisaab.org/order/clearance_items.php?get_categorya=1",
+          "protocol": "https",
+          "host": [
+            "www",
+            "hisaab",
+            "org"
+          ],
+          "path": [
+            "order",
+            "clearance_items.php"
+          ],
+          "query": [
+            {
+              "key": "get_categorya",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Category B",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://www.hisaab.org/order/clearance_items.php?get_categoryb=1",
+          "protocol": "https",
+          "host": [
+            "www",
+            "hisaab",
+            "org"
+          ],
+          "path": [
+            "order",
+            "clearance_items.php"
+          ],
+          "query": [
+            {
+              "key": "get_categoryb",
+              "value": "1"
+            },
+            {
+              "key": "categorya",
+              "value": "1,2",
+              "disabled": true
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "category c",
+      "request": {
+        "method": "GET",
+        "header": []
+      },
+      "response": []
+    },
+    {
+      "name": "Team2CreateOrder",
+      "request": {
+        "method": "GET",
+        "header": []
+      },
+      "response": []
+    },
+    {
+      "name": "Order processing Fetch data",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://www.hisaab.org/tclorder_apis/order_web_api_r1.php?team1fetchitemslistdata=1&userid=1013&ordersteam=1&storeid=35",
+          "protocol": "https",
+          "host": [
+            "www",
+            "hisaab",
+            "org"
+          ],
+          "path": [
+            "tclorder_apis",
+            "order_web_api_r1.php"
+          ],
+          "query": [
+            {
+              "key": "team1fetchitemslistdata",
+              "value": "1"
+            },
+            {
+              "key": "userid",
+              "value": "1013"
+            },
+            {
+              "key": "ordersteam",
+              "value": "1"
+            },
+            {
+              "key": "storeid",
+              "value": "35"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "My Older Orders",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://www.hisaab.org/tclorder_apis/order_web_api_z.php?get_my_orders=1&employeeid&&employeeid=727",
+          "protocol": "https",
+          "host": [
+            "www",
+            "hisaab",
+            "org"
+          ],
+          "path": [
+            "tclorder_apis",
+            "order_web_api_z.php"
+          ],
+          "query": [
+            {
+              "key": "get_my_orders",
+              "value": "1"
+            },
+            {
+              "key": "employeeid",
+              "value": null
+            },
+            {
+              "key": null,
+              "value": null
+            },
+            {
+              "key": "employeeid",
+              "value": "727"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Order Details",
+      "request": {
+        "method": "GET",
+        "header": []
+      },
+      "response": []
+    }
+  ]
+}
