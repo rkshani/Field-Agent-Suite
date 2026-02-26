@@ -7,6 +7,7 @@ interface MasterDataState {
   isSyncing: boolean;
   syncProgress: SyncProgress | null;
   lastSynced: string | null;
+  syncErrors: string[];
   syncAll: () => Promise<void>;
 }
 
@@ -15,6 +16,7 @@ const MasterDataContext = createContext<MasterDataState>({
   isSyncing: false,
   syncProgress: null,
   lastSynced: null,
+  syncErrors: [],
   syncAll: async () => {},
 });
 
@@ -25,10 +27,12 @@ export function MasterDataProvider({ children }: { children: React.ReactNode }) 
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState<SyncProgress | null>(null);
   const [lastSynced, setLastSynced] = useState<string | null>(null);
+  const [syncErrors, setSyncErrors] = useState<string[]>([]);
   const initRef = useRef(false);
 
   const syncAll = useCallback(async () => {
     setIsSyncing(true);
+    setSyncErrors([]);
     setSyncProgress({ step: 0, total: 9, label: "Preparing..." });
 
     try {
@@ -38,12 +42,14 @@ export function MasterDataProvider({ children }: { children: React.ReactNode }) 
 
       if (result.errors.length > 0) {
         console.warn("Sync completed with errors:", result.errors);
+        setSyncErrors(result.errors);
       }
 
       const syncDate = await getLastSyncDate();
       setLastSynced(syncDate);
     } catch (error) {
       console.error("Sync failed:", error);
+      setSyncErrors(["Sync failed completely"]);
     } finally {
       setIsSyncing(false);
       setSyncProgress(null);
@@ -74,7 +80,7 @@ export function MasterDataProvider({ children }: { children: React.ReactNode }) 
 
   return (
     <MasterDataContext.Provider
-      value={{ isReady, isSyncing, syncProgress, lastSynced, syncAll }}
+      value={{ isReady, isSyncing, syncProgress, lastSynced, syncErrors, syncAll }}
     >
       {children}
     </MasterDataContext.Provider>

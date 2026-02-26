@@ -16,8 +16,10 @@ import {
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { loadData } from "@/lib/masterDataStorage";
+import { loadData, saveData } from "@/lib/masterDataStorage";
+import { fetchDirectForCreateOrder } from "@/lib/masterDataApi";
 import { getApiUrl } from "@/lib/query-client";
+import { useAuth } from "@/context/AuthContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 
@@ -118,6 +120,8 @@ async function getNextLocalInvNo(): Promise<number> {
 
 export default function CreateOrderScreen() {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const userId = user?.username || "1013";
 
   const [stores, setStores] = useState<StoreItem[]>([]);
   const [parties, setParties] = useState<PartyItem[]>([]);
@@ -125,6 +129,7 @@ export default function CreateOrderScreen() {
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [items, setItems] = useState<BookItem[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
+  const [loadingLabel, setLoadingLabel] = useState("Loading master data...");
 
   const [selectedStore, setSelectedStore] = useState<StoreItem | null>(null);
   const [selectedParty, setSelectedParty] = useState<PartyItem | null>(null);
@@ -147,6 +152,7 @@ export default function CreateOrderScreen() {
   useEffect(() => {
     (async () => {
       try {
+        setLoadingLabel("Loading master data...");
         const [storesData, partiesData, agenciesData, packagesData, itemsData] = await Promise.all([
           loadData<StoreItem[]>("stores"),
           loadData<PartyItem[]>("parties"),
@@ -155,14 +161,40 @@ export default function CreateOrderScreen() {
           loadData<BookItem[]>("items"),
         ]);
 
-        setStores(storesData || []);
-        setParties(partiesData || []);
-        setAgencies(agenciesData || []);
-        const activePackages = (packagesData || []).filter(
-          (p) => p.order_isactive === "1" || !p.order_isactive
-        );
-        setPackages(activePackages);
-        setItems(itemsData || []);
+        const hasEssentialData = (partiesData?.length ?? 0) > 0 && (itemsData?.length ?? 0) > 0;
+
+        if (hasEssentialData) {
+          setStores(storesData || []);
+          setParties(partiesData || []);
+          setAgencies(agenciesData || []);
+          const activePackages = (packagesData || []).filter(
+            (p) => p.order_isactive === "1" || !p.order_isactive
+          );
+          setPackages(activePackages);
+          setItems(itemsData || []);
+        } else {
+          console.log("[CreateOrder] Local storage empty, fetching from server...");
+          setLoadingLabel("Fetching data from server...");
+
+          const fallback = await fetchDirectForCreateOrder(userId);
+
+          setStores(fallback.stores || []);
+          setParties(fallback.parties || []);
+          setAgencies(fallback.goodsAgency || []);
+          const activePackages = (fallback.packages || []).filter(
+            (p: any) => p.order_isactive === "1" || !p.order_isactive
+          );
+          setPackages(activePackages);
+          setItems(fallback.items || []);
+
+          const savePromises: Promise<void>[] = [];
+          if (fallback.stores.length > 0) savePromises.push(saveData("stores", fallback.stores));
+          if (fallback.parties.length > 0) savePromises.push(saveData("parties", fallback.parties));
+          if (fallback.goodsAgency.length > 0) savePromises.push(saveData("goodsAgency", fallback.goodsAgency));
+          if (fallback.packages.length > 0) savePromises.push(saveData("packages", fallback.packages));
+          if (fallback.items.length > 0) savePromises.push(saveData("items", fallback.items));
+          Promise.all(savePromises).catch((e) => console.warn("[CreateOrder] Failed to cache fallback data:", e));
+        }
 
         const invNo = await getNextLocalInvNo();
         setLocalInvNo(invNo);
@@ -229,7 +261,7 @@ export default function CreateOrderScreen() {
       const orderData: Record<string, string> = {
         partyid: selectedParty.id,
         package_id: selectedPackage.package_id,
-        employeeid: "1013",
+        employeeid: userId,
         storeid: selectedStore.storeid,
         goodsagency_id: selectedAgency ? String(selectedAgency.id) : "0",
         remarks: remarks,
@@ -326,7 +358,7 @@ export default function CreateOrderScreen() {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator color={TCL_GREEN} size="large" />
-        <Text style={styles.loadingText}>Loading master data...</Text>
+        <Text style={styles.loadingText}>{loadingLabel}</Text>
       </View>
     );
   }

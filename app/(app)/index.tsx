@@ -1,4 +1,4 @@
-import React, { useContext } from "react";
+import React, { useContext, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   Pressable,
   Platform,
   ScrollView,
+  Alert,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,17 +35,31 @@ const CARDS: {
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { isReady, isSyncing, syncProgress } = useMasterData();
+  const { isReady, isSyncing, syncProgress, syncErrors } = useMasterData();
   const { openDrawer } = useContext(DrawerContext);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const shownErrorsRef = useRef(false);
+
+  useEffect(() => {
+    if (isReady && syncErrors.length > 0 && !shownErrorsRef.current) {
+      shownErrorsRef.current = true;
+      Alert.alert(
+        "Sync Warning",
+        `Sync completed with ${syncErrors.length} issue(s). Some features may not work correctly.\n\n${syncErrors.slice(0, 3).join("\n")}`,
+        [{ text: "OK" }]
+      );
+    }
+  }, [isReady, syncErrors]);
 
   const handleCardPress = (card: (typeof CARDS)[number]) => {
-    if (!isReady) return;
+    if (!isReady || isSyncing) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (card.route) {
       router.push(card.route as any);
     }
   };
+
+  const cardDisabled = !isReady || isSyncing;
 
   return (
     <View style={styles.container}>
@@ -64,29 +79,48 @@ export default function HomeScreen() {
           Welcome, {user?.name || "User"}
         </Text>
 
+        {isSyncing && (
+          <View style={styles.syncBanner}>
+            <Feather name="refresh-cw" size={14} color={TCL_GREEN} />
+            <Text style={styles.syncBannerText}>
+              Syncing data... Please wait
+            </Text>
+          </View>
+        )}
+
         <View style={styles.cardGrid}>
-          {CARDS.map((card) => (
-            <Pressable
-              key={card.key}
-              style={({ pressed }) => [
-                styles.card,
-                !card.route && styles.cardDisabled,
-                pressed && card.route && isReady && styles.cardPressed,
-              ]}
-              onPress={() => handleCardPress(card)}
-            >
-              <View style={[styles.cardIcon, !card.route && styles.cardIconDisabled]}>
-                <Feather
-                  name={card.icon}
-                  size={28}
-                  color={card.route ? TCL_GREEN : Colors.gray400}
-                />
-              </View>
-              <Text style={[styles.cardLabel, !card.route && styles.cardLabelDisabled]}>
-                {card.label}
-              </Text>
-            </Pressable>
-          ))}
+          {CARDS.map((card) => {
+            const noRoute = !card.route;
+            const disabled = cardDisabled || noRoute;
+            return (
+              <Pressable
+                key={card.key}
+                style={({ pressed }) => [
+                  styles.card,
+                  disabled && styles.cardDisabled,
+                  pressed && !disabled && styles.cardPressed,
+                ]}
+                onPress={() => handleCardPress(card)}
+              >
+                <View style={[styles.cardIcon, disabled && styles.cardIconDisabled]}>
+                  <Feather
+                    name={card.icon}
+                    size={28}
+                    color={disabled ? Colors.gray400 : TCL_GREEN}
+                  />
+                </View>
+                <Text style={[styles.cardLabel, disabled && styles.cardLabelDisabled]}>
+                  {card.label}
+                </Text>
+                {noRoute && !isSyncing && (
+                  <Text style={styles.comingSoon}>Coming Soon</Text>
+                )}
+                {isSyncing && !noRoute && (
+                  <Text style={styles.comingSoon}>Syncing...</Text>
+                )}
+              </Pressable>
+            );
+          })}
         </View>
       </ScrollView>
 
@@ -127,6 +161,21 @@ const styles = StyleSheet.create({
     fontFamily: "Poppins_600SemiBold",
     color: Colors.gray800,
     marginBottom: 24,
+  },
+  syncBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#E6F4ED",
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+  },
+  syncBannerText: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: TCL_GREEN,
   },
   cardGrid: {
     flexDirection: "row",
@@ -176,5 +225,11 @@ const styles = StyleSheet.create({
   },
   cardLabelDisabled: {
     color: Colors.gray400,
+  },
+  comingSoon: {
+    fontSize: 10,
+    color: Colors.gray400,
+    fontWeight: "500",
+    marginTop: -6,
   },
 });

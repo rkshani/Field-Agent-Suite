@@ -356,6 +356,14 @@ export interface AttendanceRecord {
 const MOCK_USERS: User[] = [
   {
     id: "u1",
+    username: "1013",
+    name: "TCL Employee",
+    role: "field_employee",
+    area: "Field",
+    phone: "03001234567",
+  },
+  {
+    id: "u2",
     username: "ahmed",
     name: "Ahmed Khan",
     role: "field_employee",
@@ -363,7 +371,7 @@ const MOCK_USERS: User[] = [
     phone: "03001234567",
   },
   {
-    id: "u2",
+    id: "u3",
     username: "ali",
     name: "Ali Hassan",
     role: "field_employee",
@@ -544,7 +552,7 @@ export const MockAPI = {
     async login(username: string, password: string): Promise<{ user: User; token: string }> {
       await delay(800);
       const user = MOCK_USERS.find((u) => u.username === username);
-      if (!user || password !== "password123") {
+      if (!user || (password !== username && password !== "password123")) {
         throw new Error("Invalid username or password");
       }
       return { user, token: `mock-token-${user.id}` };
