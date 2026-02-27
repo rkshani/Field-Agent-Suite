@@ -31,10 +31,10 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 - `app/(app)/attendance.tsx` - GPS remote attendance
 
 ### Key Files
-- `lib/masterDataApi.ts` - Master data sync (7 APIs) with retry logic, fallback fetch for Create Order. Parties use new test API (employee-specific, 47 for 1013).
+- `lib/masterDataApi.ts` - Master data sync (8 APIs) with retry logic, fallback fetch for Create Order. Parties use new test API (employee-specific, 47 for 1013). storeReorder removed, stockUpdate kept.
 - `lib/masterDataStorage.ts` - AsyncStorage with chunking for large datasets (500 items/chunk), comprehensive logging
 - `context/MasterDataContext.tsx` - Master data state, sync triggers, readiness tracking, sync error tracking, dynamic employee ID from AuthContext
-- `components/SyncDialog.tsx` - 7-step sync progress dialog with visual indicators
+- `components/SyncDialog.tsx` - 8-step sync progress dialog with visual indicators
 - `lib/mockApi.ts` - Real orders API with party/package/store name resolution from master data
 - `server/routes.ts` - Express streaming proxy for TCL APIs (all endpoints use streaming to prevent OOM)
 - `context/AuthContext.tsx` - Auth state management
@@ -62,7 +62,7 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 | GET | `order_web_api_z.php?get_goodsagency=1` | Goods agency list |
 | GET | `order_web_api_r1.php?team1fetchitemslistdata=1` | Order processing data |
 
-### Master Data APIs (7 endpoints)
+### Master Data APIs (8 endpoints)
 | Key | Source | Records | Size |
 |-----|--------|---------|------|
 | packageDetails | taj_api.php?getPackageDetails=1 | 3,040 | ~1.4MB |
@@ -72,6 +72,7 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 | goodsAgency | order_web_api_z.php?get_goodsagency=1 | 307 | ~67KB |
 | parties | tclorder_apis_new_test/taj_api.php?getParty=1 | 47 (employee-specific) | ~20KB |
 | items | taj_api.php?getItems=1 | 5,553 | ~1.6MB |
+| stockUpdate | taj_api.php?getstockupdate2=1 | 19,791 | ~1.4MB |
 
 ### Visit API
 | Method | Endpoint | Purpose |
@@ -92,7 +93,7 @@ Large datasets use chunked storage (500 items/chunk).
 - Upload Order: POST `/api/tcl/upload-order` → proxies formdata to TCL API
 - Order Processing: GET `/api/tcl/order-processing?userid=X&storeid=X`
 - Visit: GET `/api/tcl/visits?userid=X` → streaming proxy to get visit ID
-- Master Data: 7 streaming proxy endpoints for web, direct fetch for native (storeReorder & stockUpdate removed)
+- Master Data: 8 streaming proxy endpoints for web, direct fetch for native (storeReorder removed, stockUpdate kept)
 - All proxy endpoints use streaming (response.body.getReader()) to prevent OOM with 128MB memory limit
 - Name Resolution: Party, package, store names resolved from master data lookups (10-min TTL cache)
 - Cache: 5 minutes; pull-to-refresh clears cache
@@ -106,7 +107,7 @@ Large datasets use chunked storage (500 items/chunk).
 - Orders List: Tabular layout (ID | DATE | PARTY | STATUS)
 - Order Detail: Two green header boxes, info rows, items table, financial summary
 - Create Order: Visit button + read-only ID, Party, Goods Agency, Delivery Address, Package, Item search with QTY input, items table (ITEM NAME/PRICE read-only/QTY editable/%age/TOTAL), summary (Gross/Discount/Net), Employee ID, Remarks, Delivery store, RESET/FINALIZE
-- Sync Dialog: Full-screen modal with 7-step progress, checkmarks, spinners
+- Sync Dialog: Full-screen modal with 8-step progress, checkmarks, spinners
 
 ## Navigation
 - Stack navigation with custom slide-in drawer menu

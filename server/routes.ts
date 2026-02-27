@@ -161,6 +161,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/tcl/stock-update", async (_req, res) => {
+    try {
+      await streamProxy(`${TAJ_BASE}?getstockupdate2=1`, res);
+    } catch (e: any) {
+      console.error("TCL stock-update proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   app.get("/api/tcl/order-processing", async (req, res) => {
     try {
       const { userid, storeid } = req.query;

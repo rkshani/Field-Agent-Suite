@@ -749,7 +749,7 @@ export default function CreateOrderScreen() {
           title: `${item.id}_${item.name}`,
           sub: [item.cityname, item.bazarname].filter(Boolean).join(" - "),
         })}
-        onSelect={(item: PartyItem) => { setSelectedParty(item); setShowPartyPicker(false); }}
+        onSelect={(item: PartyItem) => { setSelectedParty(item); setShowPartyPicker(false); setDeliveryAddress(item.address ? item.address.trim() : ""); }}
         filterFn={(item: PartyItem, q: string) =>
           item.name.toLowerCase().includes(q) ||
           (item.cityname || "").toLowerCase().includes(q) ||

@@ -25,6 +25,7 @@ const SYNC_STEPS = [
   { key: "goodsAgency", label: "Goods Agency", directUrl: `${TCL_BASE}?get_goodsagency=1`, proxyEndpoint: "/api/tcl/goods-agency", needsUserId: false },
   { key: "parties", label: "Parties", directUrl: `${TAJ_NEW_BASE}?getParty=1`, proxyEndpoint: "/api/tcl/parties", needsUserId: true },
   { key: "items", label: "Items", directUrl: `${TAJ_BASE}?getItems=1`, proxyEndpoint: "/api/tcl/items", needsUserId: true },
+  { key: "stockUpdate", label: "Stock Update", directUrl: `${TAJ_BASE}?getstockupdate2=1`, proxyEndpoint: "/api/tcl/stock-update", needsUserId: false },
 ];
 
 export { SYNC_STEPS };
@@ -141,7 +142,7 @@ export async function syncAllData(
   if (errors.length > 0) {
     console.warn(`[Sync] Completed with ${errors.length} errors:`, errors);
   } else {
-    console.log("[Sync] All 7 APIs synced successfully!");
+    console.log("[Sync] All 8 APIs synced successfully!");
   }
 
   return {

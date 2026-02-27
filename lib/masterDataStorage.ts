@@ -9,6 +9,7 @@ const LARGE_DATA_KEYS = [
   "parties",
   "items",
   "packageDetails",
+  "stockUpdate",
 ];
 
 function isLargeKey(key: string): boolean {

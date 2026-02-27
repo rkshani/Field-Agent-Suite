@@ -34,7 +34,7 @@ export function MasterDataProvider({ children }: { children: React.ReactNode }) 
   const syncAll = useCallback(async () => {
     setIsSyncing(true);
     setSyncErrors([]);
-    setSyncProgress({ step: 0, total: 7, label: "Preparing..." });
+    setSyncProgress({ step: 0, total: 8, label: "Preparing..." });
 
     try {
       const result = await syncAllData(userId, (progress) => {
