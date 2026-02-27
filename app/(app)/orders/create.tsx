@@ -33,7 +33,6 @@ const GRAY_300 = "#D1D5DB";
 const GRAY_400 = "#9CA3AF";
 const GRAY_500 = "#6B7280";
 const GRAY_700 = "#374151";
-const GRAY_800 = "#1F2937";
 const GRAY_900 = "#111827";
 const DANGER = "#DC2626";
 const LOCAL_INV_KEY = "@tcl_local_inv_no";
@@ -51,6 +50,7 @@ interface PartyItem {
   bazarname?: string;
   address?: string;
   phone?: string;
+  partystoreid?: string;
 }
 
 interface GoodsAgencyItem {
@@ -81,12 +81,23 @@ interface CartItem {
   bookname: string;
   quantity: number;
   price: number;
+  discountPct: number;
+}
+
+interface VisitData {
+  visit_id: string;
+  routeid: string;
+  cityids?: string;
+  routes?: string;
 }
 
 function getProxyBaseUrl(): string {
   if (Platform.OS === "web" && typeof window !== "undefined") {
     const origin = window.location.origin;
-    return origin.includes(":8081") ? origin.replace(":8081", ":5000") : origin;
+    if (origin.includes(":8081")) {
+      return origin.replace(":8081", ":5000");
+    }
+    return getApiUrl().replace(/\/$/, "");
   }
   return getApiUrl().replace(/\/$/, "");
 }
@@ -131,20 +142,26 @@ export default function CreateOrderScreen() {
   const [dataLoading, setDataLoading] = useState(true);
   const [loadingLabel, setLoadingLabel] = useState("Loading master data...");
 
-  const [selectedStore, setSelectedStore] = useState<StoreItem | null>(null);
+  const [visitData, setVisitData] = useState<VisitData | null>(null);
+  const [visitLoading, setVisitLoading] = useState(false);
   const [selectedParty, setSelectedParty] = useState<PartyItem | null>(null);
   const [selectedAgency, setSelectedAgency] = useState<GoodsAgencyItem | null>(null);
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [selectedPackage, setSelectedPackage] = useState<PackageItem | null>(null);
+  const [selectedDeliveryStore, setSelectedDeliveryStore] = useState<StoreItem | null>(null);
   const [localInvNo, setLocalInvNo] = useState(0);
   const [remarks, setRemarks] = useState("");
+  const [specialRemarks, setSpecialRemarks] = useState("");
+  const [specialPrice, setSpecialPrice] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [addItemQty, setAddItemQty] = useState("1");
 
-  const [showStorePicker, setShowStorePicker] = useState(false);
   const [showPartyPicker, setShowPartyPicker] = useState(false);
   const [showAgencyPicker, setShowAgencyPicker] = useState(false);
   const [showPackagePicker, setShowPackagePicker] = useState(false);
   const [showItemPicker, setShowItemPicker] = useState(false);
+  const [showDeliveryStorePicker, setShowDeliveryStorePicker] = useState(false);
   const [searchText, setSearchText] = useState("");
 
   const orderDate = new Date().toISOString().replace("T", " ").substring(0, 19);
@@ -173,11 +190,8 @@ export default function CreateOrderScreen() {
           setPackages(activePackages);
           setItems(itemsData || []);
         } else {
-          console.log("[CreateOrder] Local storage empty, fetching from server...");
           setLoadingLabel("Fetching data from server...");
-
           const fallback = await fetchDirectForCreateOrder(userId);
-
           setStores(fallback.stores || []);
           setParties(fallback.parties || []);
           setAgencies(fallback.goodsAgency || []);
@@ -206,13 +220,49 @@ export default function CreateOrderScreen() {
     })();
   }, []);
 
+  const fetchVisit = useCallback(async () => {
+    setVisitLoading(true);
+    try {
+      let url: string;
+      if (Platform.OS === "web") {
+        const base = getProxyBaseUrl();
+        url = `${base}/api/tcl/visits?userid=${userId}`;
+      } else {
+        url = `https://www.hisaab.org/tclorder_apis/taj_api.php?getVisits=1&userid=${userId}`;
+      }
+      const res = await fetch(url);
+      if (!res.ok) {
+        Alert.alert("Error", `Visit API returned status ${res.status}`);
+        return;
+      }
+      const text = await res.text();
+      if (text && text.trim()) {
+        const data = JSON.parse(text);
+        const arr = Array.isArray(data) ? data : data.data || [];
+        if (arr.length > 0) {
+          setVisitData(arr[0]);
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        } else {
+          Alert.alert("No Visit", "No active visit found for this employee.");
+        }
+      } else {
+        Alert.alert("No Visit", "Empty response from visit API.");
+      }
+    } catch (e: any) {
+      Alert.alert("Error", "Failed to fetch visit: " + (e.message || ""));
+    } finally {
+      setVisitLoading(false);
+    }
+  }, [userId]);
+
   const addItem = useCallback((item: BookItem) => {
     setShowItemPicker(false);
     setSearchText("");
+    const qty = parseInt(addItemQty) || 1;
     const existing = cart.findIndex((c) => c.bookid === item.bookid);
     if (existing >= 0) {
       const updated = [...cart];
-      updated[existing].quantity += 1;
+      updated[existing].quantity += qty;
       setCart(updated);
     } else {
       const price = selectedPackage
@@ -224,13 +274,15 @@ export default function CreateOrderScreen() {
           bookid: item.bookid,
           bookcode: item.bookcode,
           bookname: item.bookname,
-          quantity: 1,
+          quantity: qty,
           price,
+          discountPct: 0,
         },
       ]);
     }
+    setAddItemQty("1");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  }, [cart, selectedPackage]);
+  }, [cart, selectedPackage, addItemQty]);
 
   const updateQty = (idx: number, qty: number) => {
     if (qty <= 0) {
@@ -242,17 +294,18 @@ export default function CreateOrderScreen() {
     }
   };
 
-  const updatePrice = (idx: number, price: number) => {
+  const updateDiscountPct = (idx: number, pct: number) => {
     const updated = [...cart];
-    updated[idx].price = isNaN(price) ? 0 : price;
+    updated[idx].discountPct = isNaN(pct) ? 0 : Math.min(100, Math.max(0, pct));
     setCart(updated);
   };
 
-  const grandTotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const grossTotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const discountTotal = cart.reduce((s, i) => s + (i.price * i.quantity * i.discountPct / 100), 0);
+  const netTotal = grossTotal - discountTotal;
 
   const handleSubmit = async () => {
     if (!selectedParty) return Alert.alert("Required", "Please select a party");
-    if (!selectedStore) return Alert.alert("Required", "Please select a store/visit");
     if (!selectedPackage) return Alert.alert("Required", "Please select a package");
     if (cart.length === 0) return Alert.alert("Required", "Please add at least one item");
 
@@ -262,7 +315,7 @@ export default function CreateOrderScreen() {
         partyid: selectedParty.id,
         package_id: selectedPackage.package_id,
         employeeid: userId,
-        storeid: selectedStore.storeid,
+        storeid: selectedDeliveryStore ? selectedDeliveryStore.storeid : "0",
         goodsagency_id: selectedAgency ? String(selectedAgency.id) : "0",
         remarks: remarks,
         booking_type: "2",
@@ -278,11 +331,26 @@ export default function CreateOrderScreen() {
         istrade: "0",
       };
 
+      if (visitData) {
+        orderData.visitid = visitData.visit_id;
+        orderData.routeid = visitData.routeid;
+      }
+      if (deliveryAddress) {
+        orderData.delivery_address = deliveryAddress;
+      }
+      if (specialRemarks) {
+        orderData.special_remarks = specialRemarks;
+      }
+      if (specialPrice) {
+        orderData.special_price = specialPrice;
+      }
+
       const itemsPayload = cart.map((c) => ({
         bookid: c.bookid,
         qty: c.quantity,
         price: c.price,
         bookcode: c.bookcode,
+        discount_pct: c.discountPct,
       }));
       orderData.items = JSON.stringify(itemsPayload);
 
@@ -341,12 +409,17 @@ export default function CreateOrderScreen() {
         text: "Reset",
         style: "destructive",
         onPress: () => {
-          setSelectedStore(null);
+          setVisitData(null);
           setSelectedParty(null);
           setSelectedAgency(null);
           setSelectedPackage(null);
+          setSelectedDeliveryStore(null);
+          setDeliveryAddress("");
           setRemarks("");
+          setSpecialRemarks("");
+          setSpecialPrice("");
           setCart([]);
+          setAddItemQty("1");
         },
       },
     ]);
@@ -393,31 +466,32 @@ export default function CreateOrderScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.dateRow}>
-          <View style={styles.dateBox}>
-            <Text style={styles.dateLabel}>Date</Text>
-            <Text style={styles.dateValue}>{orderDate}</Text>
-          </View>
-          <View style={styles.dateBox}>
-            <Text style={styles.dateLabel}>Local ID</Text>
-            <Text style={styles.dateValue}>{localInvNo}</Text>
+        <View style={styles.visitRow}>
+          <Pressable
+            style={[styles.visitBtn, visitLoading && { opacity: 0.6 }]}
+            onPress={fetchVisit}
+            disabled={visitLoading}
+          >
+            {visitLoading ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <>
+                <Feather name="map-pin" size={14} color="#fff" />
+                <Text style={styles.visitBtnText}>Visit</Text>
+              </>
+            )}
+          </Pressable>
+          <View style={styles.visitIdBox}>
+            <Text style={styles.visitIdText}>
+              {visitData ? visitData.visit_id : "—"}
+            </Text>
+            {visitData?.routes && (
+              <Text style={styles.visitRouteText}>{visitData.routes}</Text>
+            )}
           </View>
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Order Details</Text>
-
-          <Text style={styles.fieldLabel}>Store / Visit</Text>
-          <Pressable
-            style={[styles.selector, selectedStore && styles.selectorActive]}
-            onPress={() => { setSearchText(""); setShowStorePicker(true); }}
-          >
-            <Text style={selectedStore ? styles.selectorValue : styles.selectorPlaceholder}>
-              {selectedStore ? selectedStore.storename : "Select Store"}
-            </Text>
-            <Feather name="chevron-down" size={16} color={GRAY_400} />
-          </Pressable>
-
           <Text style={styles.fieldLabel}>Party</Text>
           <Pressable
             style={[styles.selector, selectedParty && styles.selectorActive]}
@@ -434,17 +508,6 @@ export default function CreateOrderScreen() {
             <Feather name="search" size={16} color={GRAY_400} />
           </Pressable>
 
-          <Text style={styles.fieldLabel}>Package</Text>
-          <Pressable
-            style={[styles.selector, selectedPackage && styles.selectorActive]}
-            onPress={() => { setSearchText(""); setShowPackagePicker(true); }}
-          >
-            <Text style={selectedPackage ? styles.selectorValue : styles.selectorPlaceholder}>
-              {selectedPackage ? selectedPackage.package_title : "Select Package"}
-            </Text>
-            <Feather name="chevron-down" size={16} color={GRAY_400} />
-          </Pressable>
-
           <Text style={styles.fieldLabel}>Goods Agency</Text>
           <Pressable
             style={[styles.selector, selectedAgency && styles.selectorActive]}
@@ -456,28 +519,93 @@ export default function CreateOrderScreen() {
             <Feather name="chevron-down" size={16} color={GRAY_400} />
           </Pressable>
 
-          <Text style={styles.fieldLabel}>Remarks</Text>
+          <Text style={styles.fieldLabel}>Delivery Address</Text>
           <TextInput
             style={styles.remarksInput}
-            value={remarks}
-            onChangeText={setRemarks}
-            placeholder="Order remarks..."
+            value={deliveryAddress}
+            onChangeText={setDeliveryAddress}
+            placeholder="Enter delivery address..."
             placeholderTextColor={GRAY_400}
-            multiline
-            numberOfLines={2}
           />
+
+          <Text style={styles.fieldLabel}>Package</Text>
+          <Pressable
+            style={[styles.selector, selectedPackage && styles.selectorActive]}
+            onPress={() => { setSearchText(""); setShowPackagePicker(true); }}
+          >
+            <Text style={selectedPackage ? styles.selectorValue : styles.selectorPlaceholder}>
+              {selectedPackage ? selectedPackage.package_title : "Select Package"}
+            </Text>
+            <Feather name="chevron-down" size={16} color={GRAY_400} />
+          </Pressable>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Add Item</Text>
+          <View style={styles.addItemRow}>
+            <Pressable
+              style={[styles.itemSearchBtn, { flex: 1 }]}
+              onPress={() => { setSearchText(""); setShowItemPicker(true); }}
+            >
+              <Feather name="search" size={14} color={GRAY_500} />
+              <Text style={styles.itemSearchText}>Search Item...</Text>
+            </Pressable>
+            <TextInput
+              style={styles.qtyInput}
+              value={addItemQty}
+              onChangeText={setAddItemQty}
+              keyboardType="numeric"
+              placeholder="QTY"
+              placeholderTextColor={GRAY_400}
+            />
+            <Pressable
+              style={styles.addBtn}
+              onPress={() => { setSearchText(""); setShowItemPicker(true); }}
+            >
+              <Feather name="plus" size={16} color="#fff" />
+              <Text style={styles.addBtnText}>ADD</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.specialRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabelSmall}>Special Remarks</Text>
+              <TextInput
+                style={styles.smallInput}
+                value={specialRemarks}
+                onChangeText={setSpecialRemarks}
+                placeholder="Remarks..."
+                placeholderTextColor={GRAY_400}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabelSmall}>Special Price</Text>
+              <TextInput
+                style={styles.smallInput}
+                value={specialPrice}
+                onChangeText={setSpecialPrice}
+                placeholder="Price..."
+                placeholderTextColor={GRAY_400}
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.dateRow}>
+          <View style={styles.dateBox}>
+            <Text style={styles.dateLabel}>Date</Text>
+            <Text style={styles.dateValue}>{orderDate}</Text>
+          </View>
+          <View style={styles.dateBox}>
+            <Text style={styles.dateLabel}>ID</Text>
+            <Text style={styles.dateValue}>{localInvNo}</Text>
+          </View>
         </View>
 
         <View style={styles.card}>
           <View style={styles.itemsHeader}>
             <Text style={styles.sectionTitle}>Items ({cart.length})</Text>
-            <Pressable
-              style={styles.addItemBtn}
-              onPress={() => { setSearchText(""); setShowItemPicker(true); }}
-            >
-              <Feather name="plus" size={14} color="#fff" />
-              <Text style={styles.addItemText}>Add Item</Text>
-            </Pressable>
           </View>
 
           {cart.length === 0 ? (
@@ -488,43 +616,51 @@ export default function CreateOrderScreen() {
           ) : (
             <>
               <View style={styles.tableHeader}>
-                <Text style={[styles.thText, { flex: 2 }]}>ITEM</Text>
-                <Text style={[styles.thText, { width: 55 }]}>QTY</Text>
-                <Text style={[styles.thText, { width: 65 }]}>PRICE</Text>
-                <Text style={[styles.thText, { width: 65 }]}>TOTAL</Text>
-                <View style={{ width: 28 }} />
+                <Text style={[styles.thText, { flex: 2.5 }]}>ITEM NAME</Text>
+                <Text style={[styles.thText, { width: 55 }]}>PRICE</Text>
+                <Text style={[styles.thText, { width: 50 }]}>QTY</Text>
+                <Text style={[styles.thText, { width: 40 }]}>%age</Text>
+                <Text style={[styles.thText, { width: 60 }]}>TOTAL</Text>
+                <View style={{ width: 24 }} />
               </View>
-              {cart.map((item, idx) => (
-                <View key={item.bookid} style={[styles.tableRow, idx % 2 === 0 && styles.tableRowAlt]}>
-                  <View style={{ flex: 2 }}>
-                    <Text style={styles.itemCode}>{item.bookcode}</Text>
-                    <Text style={styles.itemName} numberOfLines={1}>{item.bookname}</Text>
-                  </View>
-                  <View style={{ width: 55, flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
-                    <Pressable onPress={() => updateQty(idx, item.quantity - 1)} hitSlop={6}>
-                      <Feather name="minus-circle" size={16} color={GRAY_500} />
+              {cart.map((item, idx) => {
+                const itemTotal = item.price * item.quantity;
+                const discountAmt = itemTotal * item.discountPct / 100;
+                const lineTotal = itemTotal - discountAmt;
+                return (
+                  <View key={item.bookid} style={[styles.tableRow, idx % 2 === 0 && styles.tableRowAlt]}>
+                    <View style={{ flex: 2.5 }}>
+                      <Text style={styles.itemCode}>{item.bookcode}</Text>
+                      <Text style={styles.itemName} numberOfLines={1}>{item.bookname}</Text>
+                    </View>
+                    <Text style={styles.priceCell}>{item.price > 0 ? item.price.toFixed(0) : "0"}</Text>
+                    <TextInput
+                      style={styles.qtyCell}
+                      value={String(item.quantity)}
+                      onChangeText={(t) => {
+                        const n = parseInt(t) || 0;
+                        if (n <= 0) return;
+                        updateQty(idx, n);
+                      }}
+                      keyboardType="numeric"
+                      selectTextOnFocus
+                    />
+                    <TextInput
+                      style={styles.pctCell}
+                      value={item.discountPct > 0 ? String(item.discountPct) : ""}
+                      onChangeText={(t) => updateDiscountPct(idx, parseFloat(t) || 0)}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={GRAY_400}
+                      selectTextOnFocus
+                    />
+                    <Text style={styles.totalCell}>{lineTotal.toFixed(0)}</Text>
+                    <Pressable onPress={() => updateQty(idx, 0)} hitSlop={8} style={{ width: 24, alignItems: "center" }}>
+                      <Feather name="trash-2" size={13} color={DANGER} />
                     </Pressable>
-                    <Text style={styles.qtyText}>{item.quantity}</Text>
-                    <Pressable onPress={() => updateQty(idx, item.quantity + 1)} hitSlop={6}>
-                      <Feather name="plus-circle" size={16} color={TCL_GREEN} />
-                    </Pressable>
                   </View>
-                  <TextInput
-                    style={styles.priceInput}
-                    value={item.price > 0 ? String(item.price) : ""}
-                    onChangeText={(t) => updatePrice(idx, parseFloat(t) || 0)}
-                    keyboardType="numeric"
-                    placeholder="0"
-                    placeholderTextColor={GRAY_400}
-                  />
-                  <Text style={styles.totalCell}>
-                    {(item.price * item.quantity).toFixed(0)}
-                  </Text>
-                  <Pressable onPress={() => updateQty(idx, 0)} hitSlop={8} style={{ width: 28, alignItems: "center" }}>
-                    <Feather name="trash-2" size={14} color={DANGER} />
-                  </Pressable>
-                </View>
-              ))}
+                );
+              })}
             </>
           )}
         </View>
@@ -532,28 +668,58 @@ export default function CreateOrderScreen() {
         {cart.length > 0 && (
           <View style={styles.summaryCard}>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Total Items</Text>
-              <Text style={styles.summaryValue}>{cart.length}</Text>
+              <Text style={styles.summaryLabel}>Gross Amount</Text>
+              <Text style={styles.summaryValue}>Rs. {grossTotal.toLocaleString("en-PK")}</Text>
             </View>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Total Quantity</Text>
-              <Text style={styles.summaryValue}>
-                {cart.reduce((s, i) => s + i.quantity, 0)}
+              <Text style={styles.summaryLabel}>Discount</Text>
+              <Text style={[styles.summaryValue, { color: DANGER }]}>
+                - Rs. {discountTotal.toLocaleString("en-PK")}
               </Text>
             </View>
             <View style={[styles.summaryRow, styles.grandTotalRow]}>
-              <Text style={styles.grandTotalLabel}>Grand Total</Text>
+              <Text style={styles.grandTotalLabel}>Net Amount</Text>
               <Text style={styles.grandTotalValue}>
-                Rs. {grandTotal.toLocaleString("en-PK")}
+                Rs. {netTotal.toLocaleString("en-PK")}
               </Text>
             </View>
           </View>
         )}
 
+        <View style={styles.card}>
+          <View style={styles.empIdRow}>
+            <Feather name="user" size={14} color={TCL_GREEN} />
+            <Text style={styles.empIdLabel}>Employee ID:</Text>
+            <Text style={styles.empIdValue}>{userId}</Text>
+          </View>
+
+          <Text style={styles.fieldLabel}>Want to add Remarks?</Text>
+          <TextInput
+            style={styles.remarksInput}
+            value={remarks}
+            onChangeText={setRemarks}
+            placeholder="Order remarks..."
+            placeholderTextColor={GRAY_400}
+            multiline
+            numberOfLines={2}
+          />
+
+          <Text style={styles.fieldLabel}>Delivery</Text>
+          <Pressable
+            style={[styles.selector, selectedDeliveryStore && styles.selectorActive]}
+            onPress={() => { setSearchText(""); setShowDeliveryStorePicker(true); }}
+          >
+            <Text style={selectedDeliveryStore ? styles.selectorValue : styles.selectorPlaceholder}>
+              {selectedDeliveryStore ? selectedDeliveryStore.storename : "Select Delivery Store"}
+            </Text>
+            <Feather name="chevron-down" size={16} color={GRAY_400} />
+          </Pressable>
+        </View>
+
         <View style={styles.actionRow}>
           <Pressable style={styles.resetBtn} onPress={handleReset}>
-            <Feather name="refresh-cw" size={16} color={GRAY_700} />
-            <Text style={styles.resetText}>Reset</Text>
+            <Feather name="refresh-cw" size={16} color={TCL_GREEN} />
+            <Text style={styles.resetText}>RESET</Text>
           </Pressable>
           <Pressable
             style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
@@ -564,32 +730,13 @@ export default function CreateOrderScreen() {
               <ActivityIndicator color="#fff" size="small" />
             ) : (
               <>
-                <Feather name="send" size={16} color="#fff" />
-                <Text style={styles.submitText}>Submit Order</Text>
+                <Feather name="check-circle" size={16} color="#fff" />
+                <Text style={styles.submitText}>FINALIZE</Text>
               </>
             )}
           </Pressable>
         </View>
       </ScrollView>
-
-      <PickerModal
-        visible={showStorePicker}
-        title="Select Store"
-        data={stores}
-        searchText={searchText}
-        onSearchChange={setSearchText}
-        onClose={() => setShowStorePicker(false)}
-        renderItem={(item: StoreItem) => ({
-          title: item.storename,
-          sub: item.shortcode || "",
-        })}
-        onSelect={(item: StoreItem) => { setSelectedStore(item); setShowStorePicker(false); }}
-        filterFn={(item: StoreItem, q: string) =>
-          item.storename.toLowerCase().includes(q) ||
-          (item.shortcode || "").toLowerCase().includes(q)
-        }
-        insets={insets}
-      />
 
       <PickerModal
         visible={showPartyPicker}
@@ -599,7 +746,7 @@ export default function CreateOrderScreen() {
         onSearchChange={setSearchText}
         onClose={() => setShowPartyPicker(false)}
         renderItem={(item: PartyItem) => ({
-          title: item.name,
+          title: `${item.id}_${item.name}`,
           sub: [item.cityname, item.bazarname].filter(Boolean).join(" - "),
         })}
         onSelect={(item: PartyItem) => { setSelectedParty(item); setShowPartyPicker(false); }}
@@ -681,6 +828,25 @@ export default function CreateOrderScreen() {
         }
         insets={insets}
         showCount
+      />
+
+      <PickerModal
+        visible={showDeliveryStorePicker}
+        title="Select Delivery Store"
+        data={stores}
+        searchText={searchText}
+        onSearchChange={setSearchText}
+        onClose={() => setShowDeliveryStorePicker(false)}
+        renderItem={(item: StoreItem) => ({
+          title: item.storename,
+          sub: item.shortcode || "",
+        })}
+        onSelect={(item: StoreItem) => { setSelectedDeliveryStore(item); setShowDeliveryStorePicker(false); }}
+        filterFn={(item: StoreItem, q: string) =>
+          item.storename.toLowerCase().includes(q) ||
+          (item.shortcode || "").toLowerCase().includes(q)
+        }
+        insets={insets}
       />
     </KeyboardAvoidingView>
   );
@@ -782,8 +948,8 @@ const modalStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: GRAY_200,
   },
-  title: { fontSize: 17, fontWeight: "700", color: GRAY_900, fontFamily: "Poppins_700Bold", flex: 1 },
-  count: { fontSize: 12, color: GRAY_500, fontFamily: "Poppins_400Regular", marginRight: 12 },
+  title: { fontSize: 17, fontWeight: "700" as const, color: GRAY_900, flex: 1 },
+  count: { fontSize: 12, color: GRAY_500, marginRight: 12 },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -796,18 +962,46 @@ const modalStyles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY_200,
   },
-  searchInput: { flex: 1, fontSize: 14, color: GRAY_900, fontFamily: "Poppins_400Regular" },
+  searchInput: { flex: 1, fontSize: 14, color: GRAY_900 },
   item: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: GRAY_100 },
-  itemTitle: { fontSize: 14, fontWeight: "500", color: GRAY_900, fontFamily: "Poppins_500Medium" },
-  itemSub: { fontSize: 12, color: GRAY_500, fontFamily: "Poppins_400Regular", marginTop: 2 },
+  itemTitle: { fontSize: 14, fontWeight: "500" as const, color: GRAY_900 },
+  itemSub: { fontSize: 12, color: GRAY_500, marginTop: 2 },
   empty: { paddingTop: 40, alignItems: "center" },
-  emptyText: { fontSize: 13, color: GRAY_400, fontFamily: "Poppins_400Regular" },
+  emptyText: { fontSize: 13, color: GRAY_400 },
 });
 
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: "#F5F5F5" },
   loadingContainer: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F5F5F5", gap: 12 },
-  loadingText: { fontSize: 14, color: GRAY_500, fontFamily: "Poppins_400Regular" },
+  loadingText: { fontSize: 14, color: GRAY_500 },
+
+  visitRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 10,
+  },
+  visitBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: TCL_GREEN,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  visitBtnText: { color: "#fff", fontSize: 14, fontWeight: "700" as const },
+  visitIdBox: {
+    flex: 1,
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: GRAY_200,
+  },
+  visitIdText: { fontSize: 16, fontWeight: "700" as const, color: GRAY_900 },
+  visitRouteText: { fontSize: 11, color: GRAY_500, marginTop: 2 },
 
   dateRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
   dateBox: {
@@ -817,8 +1011,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
   },
-  dateLabel: { color: "#fff", fontSize: 10, fontWeight: "600", fontFamily: "Poppins_600SemiBold", opacity: 0.8 },
-  dateValue: { color: "#fff", fontSize: 13, fontWeight: "700", fontFamily: "Poppins_700Bold", marginTop: 2 },
+  dateLabel: { color: "#fff", fontSize: 10, fontWeight: "600" as const, opacity: 0.8 },
+  dateValue: { color: "#fff", fontSize: 13, fontWeight: "700" as const, marginTop: 2 },
 
   card: {
     backgroundColor: "#fff",
@@ -828,9 +1022,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GRAY_200,
   },
-  sectionTitle: { fontSize: 15, fontWeight: "700", color: GRAY_900, fontFamily: "Poppins_700Bold", marginBottom: 12 },
+  sectionTitle: { fontSize: 15, fontWeight: "700" as const, color: GRAY_900, marginBottom: 8 },
 
-  fieldLabel: { fontSize: 12, fontWeight: "600", color: GRAY_700, fontFamily: "Poppins_600SemiBold", marginTop: 10, marginBottom: 6 },
+  fieldLabel: { fontSize: 12, fontWeight: "600" as const, color: GRAY_700, marginTop: 10, marginBottom: 6 },
+  fieldLabelSmall: { fontSize: 11, fontWeight: "600" as const, color: GRAY_700, marginBottom: 4 },
   selector: {
     flexDirection: "row",
     alignItems: "center",
@@ -842,9 +1037,9 @@ const styles = StyleSheet.create({
     backgroundColor: GRAY_50,
   },
   selectorActive: { borderColor: TCL_GREEN, backgroundColor: TCL_GREEN_LIGHT },
-  selectorValue: { fontSize: 13, fontWeight: "500", color: GRAY_900, fontFamily: "Poppins_500Medium" },
-  selectorPlaceholder: { fontSize: 13, color: GRAY_400, fontFamily: "Poppins_400Regular" },
-  selectorSub: { fontSize: 11, color: GRAY_500, fontFamily: "Poppins_400Regular", marginTop: 2 },
+  selectorValue: { fontSize: 13, fontWeight: "500" as const, color: GRAY_900 },
+  selectorPlaceholder: { fontSize: 13, color: GRAY_400 },
+  selectorSub: { fontSize: 11, color: GRAY_500, marginTop: 2 },
 
   remarksInput: {
     borderWidth: 1.5,
@@ -853,65 +1048,120 @@ const styles = StyleSheet.create({
     padding: 10,
     fontSize: 13,
     color: GRAY_900,
-    fontFamily: "Poppins_400Regular",
     backgroundColor: GRAY_50,
-    minHeight: 50,
+    minHeight: 40,
     textAlignVertical: "top",
   },
 
-  itemsHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
-  addItemBtn: {
+  addItemRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 8,
+  },
+  itemSearchBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1.5,
+    borderColor: GRAY_200,
+    borderRadius: 8,
+    padding: 10,
+    backgroundColor: GRAY_50,
+  },
+  itemSearchText: { fontSize: 13, color: GRAY_400 },
+  qtyInput: {
+    width: 55,
+    borderWidth: 1.5,
+    borderColor: GRAY_200,
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 14,
+    fontWeight: "700" as const,
+    color: GRAY_900,
+    textAlign: "center",
+    backgroundColor: GRAY_50,
+  },
+  addBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     backgroundColor: TCL_GREEN,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: 8,
   },
-  addItemText: { color: "#fff", fontSize: 12, fontWeight: "600", fontFamily: "Poppins_600SemiBold" },
+  addBtnText: { color: "#fff", fontSize: 13, fontWeight: "700" as const },
+
+  specialRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 10,
+  },
+  smallInput: {
+    borderWidth: 1,
+    borderColor: GRAY_200,
+    borderRadius: 6,
+    padding: 8,
+    fontSize: 12,
+    color: GRAY_900,
+    backgroundColor: GRAY_50,
+  },
+
+  itemsHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
 
   emptyItems: { alignItems: "center", paddingVertical: 20, gap: 8 },
-  emptyText: { fontSize: 13, color: GRAY_400, fontFamily: "Poppins_400Regular" },
+  emptyText: { fontSize: 13, color: GRAY_400 },
 
   tableHeader: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: TCL_GREEN,
     paddingVertical: 7,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     borderRadius: 6,
     marginBottom: 4,
   },
-  thText: { color: "#fff", fontSize: 10, fontWeight: "700", fontFamily: "Poppins_700Bold", textAlign: "center" },
+  thText: { color: "#fff", fontSize: 9, fontWeight: "700" as const, textAlign: "center" },
 
   tableRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
     borderBottomWidth: 1,
     borderBottomColor: GRAY_100,
   },
   tableRowAlt: { backgroundColor: TCL_GREEN_LIGHT },
 
-  itemCode: { fontSize: 12, fontWeight: "700", color: TCL_GREEN_DARK, fontFamily: "Poppins_700Bold" },
-  itemName: { fontSize: 10, color: GRAY_500, fontFamily: "Poppins_400Regular", marginTop: 1 },
-  qtyText: { fontSize: 13, fontWeight: "700", color: GRAY_900, fontFamily: "Poppins_700Bold", width: 22, textAlign: "center" },
-  priceInput: {
-    width: 65,
+  itemCode: { fontSize: 11, fontWeight: "700" as const, color: TCL_GREEN_DARK },
+  itemName: { fontSize: 9, color: GRAY_500, marginTop: 1 },
+  priceCell: { width: 55, fontSize: 12, fontWeight: "500" as const, color: GRAY_900, textAlign: "center" },
+  qtyCell: {
+    width: 50,
     borderWidth: 1,
     borderColor: GRAY_200,
-    borderRadius: 5,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    fontSize: 12,
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    fontSize: 13,
+    fontWeight: "700" as const,
     color: GRAY_900,
-    fontFamily: "Poppins_400Regular",
     textAlign: "center",
     backgroundColor: "#fff",
   },
-  totalCell: { width: 65, fontSize: 12, fontWeight: "600", color: GRAY_900, fontFamily: "Poppins_600SemiBold", textAlign: "center" },
+  pctCell: {
+    width: 40,
+    borderWidth: 1,
+    borderColor: GRAY_200,
+    borderRadius: 4,
+    paddingHorizontal: 3,
+    paddingVertical: 2,
+    fontSize: 12,
+    color: GRAY_900,
+    textAlign: "center",
+    backgroundColor: "#fff",
+  },
+  totalCell: { width: 60, fontSize: 12, fontWeight: "600" as const, color: GRAY_900, textAlign: "center" },
 
   summaryCard: {
     backgroundColor: "#fff",
@@ -922,11 +1172,24 @@ const styles = StyleSheet.create({
     borderColor: TCL_GREEN,
   },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
-  summaryLabel: { fontSize: 13, color: GRAY_500, fontFamily: "Poppins_400Regular" },
-  summaryValue: { fontSize: 13, color: GRAY_900, fontFamily: "Poppins_500Medium" },
+  summaryLabel: { fontSize: 13, color: GRAY_500 },
+  summaryValue: { fontSize: 13, color: GRAY_900, fontWeight: "500" as const },
   grandTotalRow: { borderTopWidth: 1, borderTopColor: GRAY_200, paddingTop: 8, marginTop: 4, marginBottom: 0 },
-  grandTotalLabel: { fontSize: 15, fontWeight: "700", color: GRAY_900, fontFamily: "Poppins_700Bold" },
-  grandTotalValue: { fontSize: 16, fontWeight: "700", color: TCL_GREEN, fontFamily: "Poppins_700Bold" },
+  grandTotalLabel: { fontSize: 15, fontWeight: "700" as const, color: GRAY_900 },
+  grandTotalValue: { fontSize: 16, fontWeight: "700" as const, color: TCL_GREEN },
+
+  empIdRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: TCL_GREEN_LIGHT,
+    borderRadius: 6,
+  },
+  empIdLabel: { fontSize: 12, color: GRAY_700, fontWeight: "600" as const },
+  empIdValue: { fontSize: 14, fontWeight: "700" as const, color: TCL_GREEN_DARK },
 
   actionRow: { flexDirection: "row", gap: 10, marginTop: 4, marginBottom: 20 },
   resetBtn: {
@@ -935,13 +1198,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     flex: 1,
-    backgroundColor: GRAY_100,
+    backgroundColor: "#fff",
     paddingVertical: 14,
     borderRadius: 10,
-    borderWidth: 1,
-    borderColor: GRAY_200,
+    borderWidth: 2,
+    borderColor: TCL_GREEN,
   },
-  resetText: { fontSize: 14, fontWeight: "600", color: GRAY_700, fontFamily: "Poppins_600SemiBold" },
+  resetText: { fontSize: 14, fontWeight: "700" as const, color: TCL_GREEN },
   submitBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -952,5 +1215,5 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 10,
   },
-  submitText: { color: "#fff", fontSize: 14, fontWeight: "700", fontFamily: "Poppins_700Bold" },
+  submitText: { color: "#fff", fontSize: 14, fontWeight: "700" as const },
 });

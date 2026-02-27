@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { syncAllData, SyncProgress } from "@/lib/masterDataApi";
 import { isSyncNeeded, loadData, getLastSyncDate, clearAllData } from "@/lib/masterDataStorage";
+import { useAuth } from "@/context/AuthContext";
 
 interface MasterDataState {
   isReady: boolean;
@@ -20,9 +21,9 @@ const MasterDataContext = createContext<MasterDataState>({
   syncAll: async () => {},
 });
 
-const USER_ID = "1013";
-
 export function MasterDataProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const userId = user?.username || "1013";
   const [isReady, setIsReady] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncProgress, setSyncProgress] = useState<SyncProgress | null>(null);
@@ -33,10 +34,10 @@ export function MasterDataProvider({ children }: { children: React.ReactNode }) 
   const syncAll = useCallback(async () => {
     setIsSyncing(true);
     setSyncErrors([]);
-    setSyncProgress({ step: 0, total: 9, label: "Preparing..." });
+    setSyncProgress({ step: 0, total: 7, label: "Preparing..." });
 
     try {
-      const result = await syncAllData(USER_ID, (progress) => {
+      const result = await syncAllData(userId, (progress) => {
         setSyncProgress(progress);
       });
 
@@ -55,7 +56,7 @@ export function MasterDataProvider({ children }: { children: React.ReactNode }) 
       setSyncProgress(null);
       setIsReady(true);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (initRef.current) return;

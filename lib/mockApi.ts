@@ -168,7 +168,10 @@ const CACHE_TTL = 5 * 60 * 1000;
 function getProxyBaseUrl(): string {
   if (Platform.OS === "web" && typeof window !== "undefined") {
     const origin = window.location.origin;
-    return origin.includes(":8081") ? origin.replace(":8081", ":5000") : origin;
+    if (origin.includes(":8081")) {
+      return origin.replace(":8081", ":5000");
+    }
+    return getApiUrl().replace(/\/$/, "");
   }
   return getApiUrl().replace(/\/$/, "");
 }

@@ -3,12 +3,16 @@ import { getApiUrl } from "./query-client";
 import { saveData, setLastSyncDate } from "./masterDataStorage";
 
 const TAJ_BASE = "https://www.hisaab.org/tclorder_apis/taj_api.php";
+const TAJ_NEW_BASE = "https://www.hisaab.org/tclorder_apis_new_test/taj_api.php";
 const TCL_BASE = "https://www.hisaab.org/tclorder_apis/order_web_api_z.php";
 
 function getProxyBaseUrl(): string {
   if (Platform.OS === "web" && typeof window !== "undefined") {
     const origin = window.location.origin;
-    return origin.includes(":8081") ? origin.replace(":8081", ":5000") : origin;
+    if (origin.includes(":8081")) {
+      return origin.replace(":8081", ":5000");
+    }
+    return getApiUrl().replace(/\/$/, "");
   }
   return getApiUrl().replace(/\/$/, "");
 }
@@ -19,10 +23,8 @@ const SYNC_STEPS = [
   { key: "packages", label: "Packages", directUrl: `${TAJ_BASE}?getPackages=1`, proxyEndpoint: "/api/tcl/packages", needsUserId: true },
   { key: "stores", label: "Stores", directUrl: `${TAJ_BASE}?getStore=1`, proxyEndpoint: "/api/tcl/stores", needsUserId: false },
   { key: "goodsAgency", label: "Goods Agency", directUrl: `${TCL_BASE}?get_goodsagency=1`, proxyEndpoint: "/api/tcl/goods-agency", needsUserId: false },
-  { key: "parties", label: "Parties", directUrl: `${TAJ_BASE}?getParty=1`, proxyEndpoint: "/api/tcl/parties", needsUserId: true },
+  { key: "parties", label: "Parties", directUrl: `${TAJ_NEW_BASE}?getParty=1`, proxyEndpoint: "/api/tcl/parties", needsUserId: true },
   { key: "items", label: "Items", directUrl: `${TAJ_BASE}?getItems=1`, proxyEndpoint: "/api/tcl/items", needsUserId: true },
-  { key: "storeReorder", label: "Store Reorder", directUrl: `${TAJ_BASE}?getitemstorereorder=1`, proxyEndpoint: "/api/tcl/store-reorder", needsUserId: false },
-  { key: "stockUpdate", label: "Stock Update", directUrl: `${TAJ_BASE}?getstockupdate2=1`, proxyEndpoint: "/api/tcl/stock-update", needsUserId: false },
 ];
 
 export { SYNC_STEPS };
@@ -139,7 +141,7 @@ export async function syncAllData(
   if (errors.length > 0) {
     console.warn(`[Sync] Completed with ${errors.length} errors:`, errors);
   } else {
-    console.log("[Sync] All 9 APIs synced successfully!");
+    console.log("[Sync] All 7 APIs synced successfully!");
   }
 
   return {

@@ -4,6 +4,7 @@ import type { Response as ExpressResponse } from "express";
 
 const TCL_BASE = "https://www.hisaab.org/tclorder_apis/order_web_api_z.php";
 const TAJ_BASE = "https://www.hisaab.org/tclorder_apis/taj_api.php";
+const TAJ_NEW_BASE = "https://www.hisaab.org/tclorder_apis_new_test/taj_api.php";
 
 async function streamProxy(upstreamUrl: string, res: ExpressResponse) {
   const response = await fetch(upstreamUrl);
@@ -131,9 +132,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { userid } = req.query;
       if (!userid) return res.status(400).json({ error: "userid required" });
-      await streamProxy(`${TAJ_BASE}?getParty=1&userid=${userid}`, res);
+      await streamProxy(`${TAJ_NEW_BASE}?getParty=1&userid=${userid}`, res);
     } catch (e: any) {
       console.error("TCL parties proxy error:", e.message);
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/tcl/visits", async (req, res) => {
+    try {
+      const { userid } = req.query;
+      if (!userid) return res.status(400).json({ error: "userid required" });
+      await streamProxy(`${TAJ_BASE}?getVisits=1&userid=${userid}`, res);
+    } catch (e: any) {
+      console.error("TCL visits proxy error:", e.message);
       res.status(500).json({ error: e.message });
     }
   });
@@ -145,24 +157,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await streamProxy(`${TAJ_BASE}?getItems=1&userid=${userid}`, res);
     } catch (e: any) {
       console.error("TCL items proxy error:", e.message);
-      res.status(500).json({ error: e.message });
-    }
-  });
-
-  app.get("/api/tcl/store-reorder", async (_req, res) => {
-    try {
-      await streamProxy(`${TAJ_BASE}?getitemstorereorder=1`, res);
-    } catch (e: any) {
-      console.error("TCL store-reorder proxy error:", e.message);
-      res.status(500).json({ error: e.message });
-    }
-  });
-
-  app.get("/api/tcl/stock-update", async (_req, res) => {
-    try {
-      await streamProxy(`${TAJ_BASE}?getstockupdate2=1`, res);
-    } catch (e: any) {
-      console.error("TCL stock-update proxy error:", e.message);
       res.status(500).json({ error: e.message });
     }
   });

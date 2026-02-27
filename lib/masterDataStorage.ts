@@ -7,10 +7,8 @@ const CHUNK_SIZE = 500;
 
 const LARGE_DATA_KEYS = [
   "parties",
-  "storeReorder",
   "items",
   "packageDetails",
-  "stockUpdate",
 ];
 
 function isLargeKey(key: string): boolean {

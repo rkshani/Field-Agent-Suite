@@ -17,8 +17,6 @@ const SYNC_STEPS = [
   { key: "goodsAgency", label: "Goods Agency" },
   { key: "parties", label: "Parties" },
   { key: "items", label: "Items" },
-  { key: "storeReorder", label: "Store Reorder" },
-  { key: "stockUpdate", label: "Stock Update" },
 ];
 
 interface SyncDialogProps {
