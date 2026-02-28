@@ -132,7 +132,10 @@ async function getNextLocalInvNo(): Promise<number> {
 export default function CreateOrderScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const userId = user?.username || "1013";
+  const userId = user?.username || "";
+  if (!userId) {
+    console.warn("[CreateOrder] No employee ID found - user not logged in properly");
+  }
 
   const [stores, setStores] = useState<StoreItem[]>([]);
   const [parties, setParties] = useState<PartyItem[]>([]);
@@ -191,7 +194,7 @@ export default function CreateOrderScreen() {
           setItems(itemsData || []);
         } else {
           setLoadingLabel("Fetching data from server...");
-          const fallback = await fetchDirectForCreateOrder(userId);
+          const fallback = await fetchDirectForCreateOrder(userId || "1013");
           setStores(fallback.stores || []);
           setParties(fallback.parties || []);
           setAgencies(fallback.goodsAgency || []);
@@ -221,7 +224,12 @@ export default function CreateOrderScreen() {
   }, []);
 
   const fetchVisit = useCallback(async () => {
+    if (!userId) {
+      Alert.alert("Error", "Employee ID not found. Please log in again.");
+      return;
+    }
     setVisitLoading(true);
+    console.log(`[CreateOrder] Fetching visit for employee ID: ${userId}`);
     try {
       let url: string;
       if (Platform.OS === "web") {
@@ -305,6 +313,7 @@ export default function CreateOrderScreen() {
   const netTotal = grossTotal - discountTotal;
 
   const handleSubmit = async () => {
+    if (!userId) return Alert.alert("Error", "Employee ID not found. Please log in again.");
     if (!selectedParty) return Alert.alert("Required", "Please select a party");
     if (!selectedPackage) return Alert.alert("Required", "Please select a package");
     if (cart.length === 0) return Alert.alert("Required", "Please add at least one item");

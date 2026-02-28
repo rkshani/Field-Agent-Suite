@@ -32,7 +32,7 @@ A complete React Native mobile application for TCL Pakistan field employees to m
 
 ### Key Files
 - `lib/masterDataApi.ts` - Master data sync (8 APIs) with retry logic, fallback fetch for Create Order. Parties use new test API (employee-specific, 47 for 1013). storeReorder removed, stockUpdate kept.
-- `lib/masterDataStorage.ts` - AsyncStorage with chunking for large datasets (500 items/chunk), comprehensive logging
+- `lib/masterDataStorage.ts` - Platform-aware storage: IndexedDB (via idb-keyval) on web, AsyncStorage on native. Chunking for large datasets (500 items/chunk). Clears old data before saving new data.
 - `context/MasterDataContext.tsx` - Master data state, sync triggers, readiness tracking, sync error tracking, dynamic employee ID from AuthContext
 - `components/SyncDialog.tsx` - 8-step sync progress dialog with visual indicators
 - `lib/mockApi.ts` - Real orders API with party/package/store name resolution from master data
